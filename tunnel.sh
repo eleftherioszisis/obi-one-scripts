@@ -1,37 +1,93 @@
-#!/bin/bash
-set -eux
+#!/usr/bin/env bash
+# Port-forward the staging launch-system to https://127.0.0.1:4444 through the AWS bastion.
+#
+#   ./tunnel.sh [start]   start it in the background (no-op if it already answers), with a
+#                         keepalive: SSM closes a port-forward that is idle for ~20 minutes
+#   ./tunnel.sh status    exit 0 if launch-system answers through it
+#   ./tunnel.sh stop      stop the tunnel and the keepalive this script started
+#
+# Needs the AWS profile BastionUserAccess-staging (see README) and the Session Manager plugin.
+# An expired SSO session is renewed with `aws sso login` when run from a terminal; otherwise
+# (e.g. from an agent) it stops and says to run that command.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/bin/common.sh"
 
-# Set the profile for the environment
-export AWS_PROFILE="BastionUserAccess-staging"
+export AWS_PROFILE="${AWS_PROFILE:-BastionUserAccess-staging}"
+LOCAL_PORT="${TUNNEL_PORT:-4444}"
+REMOTE_HOST="${TUNNEL_REMOTE_HOST:-staging.cell-a.openbraininstitute.org}"
+HEALTH_URL="https://127.0.0.1:$LOCAL_PORT/api/launch-system/version"
+TUNNEL_PID="$STATE_DIR/tunnel.pid"
+KEEPALIVE_PID="$STATE_DIR/tunnel-keepalive.pid"
+TUNNEL_LOG="$STATE_DIR/tunnel.log"
 
-LOCAL_SSH_PORT=2222
+healthy() { [ "$(curl -sk -m 10 -o /dev/null -w '%{http_code}' "$HEALTH_URL" || true)" = 200 ]; }
 
-aws sso login
+ensure_keepalive() {
+  pid_alive "$(read_pid "$KEEPALIVE_PID")" && return
+  spawn_detached /dev/null "$KEEPALIVE_PID" bash -c \
+    "while :; do curl -sk -m 10 -o /dev/null '$HEALTH_URL' || true; sleep 60; done"
+}
 
-# Get the bastion instance ID
-INSTANCE_ID=$(aws ec2 describe-instances --filters "Name=tag:Name,Values=*Bastion*" "Name=instance-state-name,Values=running" --query 'Reservations[0].Instances[0].InstanceId' --output text)
+start() {
+  if healthy; then
+    ensure_keepalive
+    info "Tunnel up: $HEALTH_URL"
+    return
+  fi
+  local holder
+  holder="$(port_pid "$LOCAL_PORT")"
+  [ -z "$holder" ] || die "port $LOCAL_PORT is held by pid $holder but launch-system does not answer there; stop it first ($0 stop, or kill $holder)"
 
-# Get your username from your AWS identity
-BASTION_USERNAME=$(aws sts get-caller-identity --query 'UserId' --output text | cut -d: -f2 | cut -d'@' -f1)
+  if ! aws sts get-caller-identity >/dev/null 2>&1; then
+    if [ -t 0 ]; then
+      aws sso login
+    else
+      die "AWS SSO session for $AWS_PROFILE expired. Run: aws sso login --profile $AWS_PROFILE (an agent should ask the user to run it, e.g. '! aws sso login --profile $AWS_PROFILE')"
+    fi
+  fi
+  local instance
+  instance="$(aws ec2 describe-instances \
+    --filters "Name=tag:Name,Values=*Bastion*" "Name=instance-state-name,Values=running" \
+    --query 'Reservations[0].Instances[0].InstanceId' --output text)"
+  [[ "$instance" == i-* ]] || die "no running bastion instance found ($instance)"
 
-# Start the SSM session
-echo "Connecting to instance $INSTANCE_ID as user $BASTION_USERNAME..."
+  spawn_detached "$TUNNEL_LOG" "$TUNNEL_PID" aws ssm start-session --target "$instance" \
+    --document-name AWS-StartPortForwardingSessionToRemoteHost \
+    --parameters "{\"host\":[\"$REMOTE_HOST\"],\"portNumber\":[\"443\"],\"localPortNumber\":[\"$LOCAL_PORT\"]}"
+  for _ in $(seq 1 60); do
+    healthy && break
+    pid_alive "$(read_pid "$TUNNEL_PID")" || { tail -20 "$TUNNEL_LOG" >&2; die "the SSM session exited"; }
+    sleep 1
+  done
+  healthy || { tail -20 "$TUNNEL_LOG" >&2; die "launch-system does not answer at $HEALTH_URL"; }
+  ensure_keepalive
+  info "Tunnel up: $HEALTH_URL (via $instance; log $TUNNEL_LOG)"
+}
 
-#aws ssm start-session \
-#  --target "$INSTANCE_ID" \
-#  --document-name AWS-StartPortForwardingSession \
-#  --parameters portNumber=22,localPortNumber=$LOCAL_SSH_PORT &
+status() {
+  local tunnel keepalive
+  tunnel="$(read_pid "$TUNNEL_PID")"; keepalive="$(read_pid "$KEEPALIVE_PID")"
+  pid_alive "$tunnel" && info "tunnel pid $tunnel" || info "tunnel: not started by this script"
+  pid_alive "$keepalive" && info "keepalive pid $keepalive" || info "keepalive: not running"
+  if healthy; then
+    info "launch-system answers at $HEALTH_URL"
+  else
+    info "launch-system does NOT answer at $HEALTH_URL"
+    return 1
+  fi
+}
 
-aws ssm start-session \
-  --target "$INSTANCE_ID" \
-  --document-name AWS-StartPortForwardingSessionToRemoteHost \
-  --parameters '{"host":["staging.cell-a.openbraininstitute.org"],"portNumber":["443"],"localPortNumber":["4444"]}'
+stop() {
+  stop_pidfile "$KEEPALIVE_PID"
+  stop_pidfile "$TUNNEL_PID"
+  local holder
+  holder="$(port_pid "$LOCAL_PORT")"
+  [ -z "$holder" ] && info "Tunnel stopped" || info "port $LOCAL_PORT is still held by pid $holder (not started by this script)"
+}
 
-# Wait for the tunnel to be ready
-until nc -z localhost $LOCAL_SSH_PORT 2>/dev/null; do sleep 1; done
-
-sleep 1
-
-# Use SSH to forward multiple ports at once
-#ssh obi-staging -N \
-#  -L 4444:staging.cell-a.openbraininstitute.org:443
+case "${1:-start}" in
+  start) start ;;
+  status) status ;;
+  stop) stop ;;
+  *) die "usage: $0 [start|status|stop]" ;;
+esac

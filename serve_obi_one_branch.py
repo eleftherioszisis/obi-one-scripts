@@ -1,5 +1,8 @@
 """Run the local obi-one service so that launch jobs check out an obi-one commit.
 
+Normally started through ``bin/serve_branch.sh start <launch-sha> [port]``, which runs it
+detached with a pid file and a log in ``$OBI_SCRIPTS_STATE``; this is the process it runs.
+
 The service normally submits ``ref=tag:<APP_VERSION>``. This wrapper replaces
 ``release_tag_ref`` before ``app.mappings`` imports it, so every obi-one task is submitted
 with ``ref=commit:<OBI_ONE_LAUNCH_COMMIT>``. Run it from the obi-one checkout with its
