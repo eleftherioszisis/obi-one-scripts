@@ -23,7 +23,7 @@ Requires [uv](https://docs.astral.sh/uv/). Clone the repository, then:
 ```
 make install
 ```
-This creates `.venv` with the dependencies pinned in `uv.lock`, including obi-one from PyPI. Scripts then run with `uv run <script>.py`. `make install-emodel` also installs obi-one's `emodel` extra, which only `run_emodel_optimization.py` needs. `make help` lists the other targets (`compile-deps`, `upgrade-deps`, `login`, `doctor`, `lint`, `format`, `clean`).
+This creates `.venv` with the dependencies pinned in `uv.lock`, including obi-one from PyPI. Scripts then run with `uv run <script>.py`. `make install-emodel` also installs obi-one's `emodel` extra, which only `run_emodel_optimization.py` needs. `make help` lists the other targets (`compile-deps`, `upgrade-deps`, `login`, `doctor`, `lint`, `test`, `format`, `clean`).
 
 ### 2. obi-one (only to run a local obi-one service)
 
@@ -151,6 +151,10 @@ uv run campaigns/analyze_nest_campaign_results.py out/campaigns/<name>
 - `--stage` downloads the circuit into `out/campaigns/<name>/circuit/` (or pass `--staged-circuit <circuit_config.json>`). Staging has two NEST circuits that `nest_campaigns` works with: `a4c9abd2-ecb0-4695-bae0-03721bb2b24a` (1 neuron) and `9f13514f-13ff-4b96-8851-c8ebfd37a94f` (8 neurons). `run_circuit_simplification_nest.py` (with `CIRCUIT_ID=<NEURON circuit>`) makes new ones.
 - `summary.json` is updated after every submission and finished job. The scripts exit 1 unless every campaign is ok.
 - To finish an interrupted or partly failed run, use `relaunch_failed_simulations.py`: it follows jobs that are still running instead of launching them twice.
+
+## Tests and CI
+
+`make test` runs the tests in `tests/` (about 2 s, offline: services, tokens and jobs are faked). They cover the parts that are easy to break and expensive to get wrong in the cloud: following and resuming jobs without launching them twice, waiting through an expired token, the token sources, the service choice, log redaction, `utils`, and an import of every script from its own folder. CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: `uv sync --locked` (fails if `uv.lock` is out of date), `make lint`, a compile check and `make test`. When changing `scripts/` or `campaigns/`, add or update a test there.
 
 ## Dependencies
 

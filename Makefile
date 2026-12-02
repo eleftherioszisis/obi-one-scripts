@@ -1,4 +1,4 @@
-.PHONY: help install install-emodel compile-deps upgrade-deps login doctor lint format clean
+.PHONY: help install install-emodel compile-deps upgrade-deps login doctor lint test format clean
 
 help:  ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -23,6 +23,9 @@ doctor:  ## Check everything a cloud launch needs (OBI_ONE_URL=... to check anot
 
 lint:  ## Lint (pyflakes and syntax errors)
 	uv run ruff check --select F,E9 .
+
+test:  ## Run the tests (offline: no service, token or cloud job is used)
+	uv run pytest -q
 
 format:  ## Format files given as FILES=..., e.g. make format FILES=scripts/obi_launch.py
 	uv run ruff format $(FILES)

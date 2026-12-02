@@ -208,6 +208,11 @@ Read the service log and the job log before calling the cluster broken.
 - [ ] Full stderr shown for every failed job
 - [ ] Cleanup: service and tunnel stopped, pin branches listed for the user to decide, token file removed
 - [ ] No secrets in git, in logs you print, or in the conversation
+- [ ] Changes to the repo itself: `make lint` and `make test` pass
+
+## Tests and CI
+
+`make test` runs the tests in `tests/` (about 2 s, offline: services, tokens and jobs are faked). They cover the parts that are easy to break and expensive to get wrong in the cloud: following and resuming jobs without launching them twice, waiting through an expired token, the token sources, the service choice, log redaction, `utils`, and an import of every script from its own folder. CI (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: `uv sync --locked` (fails if `uv.lock` is out of date), `make lint`, a compile check and `make test`. When changing `scripts/` or `campaigns/`, add or update a test there.
 
 ## Logs and secrets
 
