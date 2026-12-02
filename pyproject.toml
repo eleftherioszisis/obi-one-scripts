@@ -21,7 +21,7 @@ dependencies = [
 emodel = ["obi-one[emodel]"]
 
 [dependency-groups]
-dev = ["ruff>=0.15.11"]
+dev = ["ruff>=0.15.11", "pytest>=8"]
 
 # `make install` (uv sync) installs this project into the repo's .venv in editable mode, so the
 # scripts in every folder import the shared code as `scripts...` (and `campaigns...`). Nothing is
@@ -45,3 +45,6 @@ target-version = "py312"
 line-length = 100
 # Kept for reference only; it never ran (see legacy/README.md).
 extend-exclude = ["legacy/run_circuit_extraction_local.py"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
