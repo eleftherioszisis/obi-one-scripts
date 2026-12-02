@@ -16,7 +16,7 @@ upgrade-deps:  ## Update the lock file to the latest versions of the dependencie
 	uv lock --upgrade
 
 login:  ## Get a platform token through obi_auth (browser login if needed; OBI_AUTH_MODE=daf for a device-code URL)
-	uv run python -m obi_one_scripts.scripts.platform_token
+	uv run python -m scripts.platform_token
 
 doctor:  ## Check everything a cloud launch needs (OBI_ONE_URL=... to check another service)
 	uv run bin/doctor.py
@@ -24,7 +24,7 @@ doctor:  ## Check everything a cloud launch needs (OBI_ONE_URL=... to check anot
 lint:  ## Lint (pyflakes and syntax errors)
 	uv run ruff check --select F,E9 .
 
-format:  ## Format files given as FILES=..., e.g. make format FILES=obi_one_scripts/scripts/obi_launch.py
+format:  ## Format files given as FILES=..., e.g. make format FILES=scripts/obi_launch.py
 	uv run ruff format $(FILES)
 
 clean:  ## Remove Python caches (e.g. left over from older layouts)

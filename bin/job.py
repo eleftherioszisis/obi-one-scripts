@@ -13,8 +13,8 @@ import logging
 import sys
 from pathlib import Path
 
-from obi_one_scripts.scripts import obi_launch
-from obi_one_scripts.scripts.paths import OUT_DIR
+from scripts import obi_launch
+from scripts.paths import OUT_DIR
 
 
 def main() -> None:

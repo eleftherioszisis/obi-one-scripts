@@ -4,8 +4,8 @@ import logging
 from obi_one.scientific.tasks.mesh_lod_generation.config import MeshLodGenerationSingleConfig
 from obi_one.types import TaskType
 from entitysdk import models
-from obi_one_scripts.scripts.paths import OUT_DIR
-from obi_one_scripts.scripts.utils import RemoteTaskManager
+from scripts.paths import OUT_DIR
+from scripts.utils import RemoteTaskManager
 
 # 2. Rebuild the Pydantic model structure to resolve the type definitions
 MeshLodGenerationSingleConfig.model_rebuild()
