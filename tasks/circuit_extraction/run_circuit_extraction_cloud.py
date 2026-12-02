@@ -5,8 +5,8 @@ from obi_one import LAB_ID_STAGING_TEST, PROJECT_ID_STAGING_TEST
 from obi_one.types import TaskType
 from entitysdk import models
 
-from obi_scripts.paths import OUT_DIR
-from obi_scripts.utils import RemoteTaskManager
+from scripts.paths import OUT_DIR
+from scripts.utils import RemoteTaskManager
 
 OUTPUT_DIR = OUT_DIR / "circuit_extraction/cloud"
 

@@ -12,4 +12,10 @@ requires-python = ">=3.12"
 dependencies = ["rich"]
 
 [tool.setuptools]
-packages = ["obi_scripts"]
+packages = ["scripts"]
+
+[tool.uv]
+# Install the editable package as a path entry (.pth), not an import hook. The obi-one venv already
+# has a namespace package named `scripts` (stray files of palettable and bluepyemodel); with an
+# import hook it shadows this package outside the repo root, with a path entry this one wins.
+config-settings = { editable_mode = "compat" }

@@ -2,8 +2,8 @@ import logging
 
 from obi_one.types import TaskType
 
-from obi_scripts.paths import OUT_DIR
-from obi_scripts.utils import RemoteTaskManager
+from scripts.paths import OUT_DIR
+from scripts.utils import RemoteTaskManager
 
 L = logging.getLogger(__name__)
 

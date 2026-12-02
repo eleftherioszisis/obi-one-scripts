@@ -29,7 +29,7 @@ from entitysdk.token_manager import TokenFromFunction
 from obi_auth import get_token
 
 from obi_one import LAB_ID_STAGING_TEST, PROJECT_ID_STAGING_TEST
-from obi_scripts.platform_token import access_token
+from scripts.platform_token import access_token
 
 L = logging.getLogger("obi_launch")
 

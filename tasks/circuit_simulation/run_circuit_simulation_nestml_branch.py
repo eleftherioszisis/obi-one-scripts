@@ -35,7 +35,7 @@ import run_circuit_simulation_nest_branch as nest_e2e
 from obi_one.db_sdk.registration.circuit.register import register_circuit
 from obi_one.types import TaskType
 
-from obi_scripts.paths import OUT_DIR
+from scripts.paths import OUT_DIR
 
 L = logging.getLogger("nestml_e2e")
 

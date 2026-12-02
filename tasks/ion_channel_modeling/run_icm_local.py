@@ -21,8 +21,8 @@ from obi_one.scientific.blocks.stimuli.stimulus import SEClampSomaticStimulus
 from obi_one.scientific.from_id.ion_channel_model_from_id import IonChannelModelFromID
 from obi_one.types import TaskType
 
-from obi_scripts.paths import OUT_DIR
-from obi_scripts.utils import RemoteTaskManager
+from scripts.paths import OUT_DIR
+from scripts.utils import RemoteTaskManager
 
 OUTPUT_DIR = OUT_DIR / "icm/local"
 

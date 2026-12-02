@@ -7,8 +7,8 @@ from obi_one.scientific.tasks.em_synapse_mapping.config import (
     EMSynapseMappingScanConfig,
 )
 
-from obi_scripts.paths import OUT_DIR
-from obi_scripts.utils import RemoteTaskManager
+from scripts.paths import OUT_DIR
+from scripts.utils import RemoteTaskManager
 
 OUTPUT_DIR = OUT_DIR / "em_synapse_mapping/cloud"
 

@@ -21,9 +21,9 @@ from obi_one.scientific.tasks.generate_simulations.config.neuron.neuron_me_model
 )
 from obi_one.types import TaskType
 
-from obi_scripts.paths import OUT_DIR
-from obi_scripts import utils
-from obi_scripts.utils import OBIClient, RemoteTaskManager
+from scripts.paths import OUT_DIR
+from scripts import utils
+from scripts.utils import OBIClient, RemoteTaskManager
 
 OUTPUT_DIR = OUT_DIR / "single_neuron_sim_branch/cloud"
 OBI_ONE_URL = os.environ.get("OBI_ONE_URL", "http://127.0.0.1:8101")

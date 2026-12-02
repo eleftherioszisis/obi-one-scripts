@@ -4,8 +4,8 @@ import obi_one as obi
 from obi_one.types import TaskType
 from entitysdk import models
 
-from obi_scripts.paths import OUT_DIR
-from obi_scripts.utils import RemoteTaskManager
+from scripts.paths import OUT_DIR
+from scripts.utils import RemoteTaskManager
 
 OUTPUT_DIR = OUT_DIR / "extracellular_recording_weights_calculation/cloud"
 

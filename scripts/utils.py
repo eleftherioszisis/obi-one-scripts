@@ -6,7 +6,7 @@ from time import sleep
 from functools import partial
 from datetime import datetime, UTC
 from obi_auth import get_token
-from obi_scripts.platform_token import access_token
+from scripts.platform_token import access_token
 from pydantic import BaseModel
 
 import httpx

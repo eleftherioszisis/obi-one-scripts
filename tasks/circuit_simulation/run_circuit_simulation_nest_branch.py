@@ -53,8 +53,8 @@ from obi_one.scientific.tasks.circuit_simplification.config import (
 )
 from obi_one.types import TaskType
 
-from obi_scripts.paths import OUT_DIR
-from obi_scripts import obi_launch
+from scripts.paths import OUT_DIR
+from scripts import obi_launch
 
 L = logging.getLogger("nest_e2e")
 

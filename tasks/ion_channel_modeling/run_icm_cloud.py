@@ -17,8 +17,8 @@ from obi_one.scientific.tasks.generate_simulations.config.neuron.neuron_ion_chan
 )
 from entitysdk import models
 
-from obi_scripts.paths import OUT_DIR
-from obi_scripts.utils import RemoteTaskManager
+from scripts.paths import OUT_DIR
+from scripts.utils import RemoteTaskManager
 
 L = logging.getLogger(__name__)
 

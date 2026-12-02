@@ -61,7 +61,7 @@ from obi_one.scientific.tasks.circuit_simplification.config import (
 )
 from obi_one.types import TaskType
 
-from obi_scripts.paths import OUT_DIR
+from scripts.paths import OUT_DIR
 
 L = logging.getLogger(__name__)
 

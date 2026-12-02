@@ -5,9 +5,9 @@ from obi_one.types import TaskType
 from entitysdk import models
 from entitysdk.types import ContentType, AssetLabel
 
-from obi_scripts.paths import DATA_DIR, OUT_DIR
-from obi_scripts.platform_token import access_token
-from obi_scripts.utils import RemoteTaskManager
+from scripts.paths import DATA_DIR, OUT_DIR
+from scripts.platform_token import access_token
+from scripts.utils import RemoteTaskManager
 
 L = logging.getLogger(__name__)
 

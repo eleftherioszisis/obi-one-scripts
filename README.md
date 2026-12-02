@@ -6,7 +6,7 @@ Scripts and tools to launch [obi-one](https://github.com/openbraininstitute/obi-
 
 | Path | Contents |
 |------|----------|
-| `obi_scripts/` | Shared package: `utils` (`RemoteTaskManager`, HTTP clients), `obi_launch` (generate through the UI endpoint, launch and follow jobs, download results), `platform_token`, `paths` |
+| `scripts/` | Shared package: `utils` (`RemoteTaskManager`, HTTP clients), `obi_launch` (generate through the UI endpoint, launch and follow jobs, download results), `platform_token`, `paths` |
 | `tasks/<task>/` | Task launch scripts, `run_*.py`: `circuit_extraction`, `circuit_simplification`, `circuit_simulation`, `emodel`, `ion_channel_modeling`, `single_neuron_simulation`, `morphology`, `em_synapse_mapping`, `extracellular_recording` |
 | `campaigns/` | `run_campaigns_via_ui.py` (generate campaigns through the UI endpoint and launch them), `relaunch_failed_simulations.py`, NEST specs and result checks |
 | `bin/` | `doctor.py` (preflight), `tunnel.sh`, `serve_branch.sh`, `make_branch_pin.sh`, `cleanup_branch_pins.sh`, `serve_obi_one_branch.py` |
@@ -42,11 +42,11 @@ Note 2: `make install` alone doesn't install python-multipart, which the service
 
 ### 2. This repository
 
-Install the shared `obi_scripts` package into obi-one's virtualenv, in editable mode, so the scripts in every folder can import it:
+Install the shared `scripts` package into obi-one's virtualenv, in editable mode, so the scripts in every folder can import it:
 ```
 uv pip install --python ../obi-one/.venv/bin/python -e .
 ```
-Repeat this whenever that virtualenv is recreated (e.g. after `make install` in obi-one); `python3 bin/doctor.py` reports it if the package is missing.
+Repeat this whenever that virtualenv is recreated (e.g. after `make install` in obi-one, whose `uv sync` removes it). Run it from this repository's root: `uv` then reads `pyproject.toml`, which installs the package as a path entry. That matters because obi-one's venv already has a namespace package named `scripts` (stray files from `palettable` and `bluepyemodel`); installed any other way, it can shadow this one. `python3 bin/doctor.py` checks that `import scripts` resolves to this repo.
 
 ### 3. AWS access for the launch-system tunnel
 

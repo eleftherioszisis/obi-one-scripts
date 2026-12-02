@@ -13,7 +13,7 @@ Full reference: `AGENTS.md` (layout, tokens, scripts, pitfalls). Follow these st
 python3 bin/doctor.py
 ```
 
-It lists what is missing. If it reports `obi_scripts` as not installed, run `uv pip install --python ../obi-one/.venv/bin/python -e .` (needed again after `make install` in obi-one). Fix each FAIL as below, then run it again with the token until it prints "Ready to launch.".
+It lists what is missing. If it reports a FAIL for `scripts` (not installed, or resolving somewhere else), run `uv pip install --python ../obi-one/.venv/bin/python -e .` from the repo root (needed again after `make install` in obi-one). Fix each FAIL as below, then run it again with the token until it prints "Ready to launch.".
 
 ## 2. Platform token
 

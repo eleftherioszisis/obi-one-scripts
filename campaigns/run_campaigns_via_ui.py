@@ -29,8 +29,8 @@ from uuid import UUID
 
 from entitysdk import models
 
-from obi_scripts.paths import OUT_DIR
-from obi_scripts import obi_launch
+from scripts.paths import OUT_DIR
+from scripts import obi_launch
 
 L = logging.getLogger("campaigns")
 

@@ -25,7 +25,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from obi_scripts.platform_token import PlatformTokenError, access_token, claims, minutes_left  # noqa: E402
+from scripts.platform_token import PlatformTokenError, access_token, claims, minutes_left  # noqa: E402
 
 OBI_ONE_DIR = Path(os.environ.get("OBI_ONE_DIR", REPO.parent / "obi-one")).resolve()
 OBI_ONE_PYTHON = Path(os.environ.get("OBI_ONE_PYTHON", OBI_ONE_DIR / ".venv/bin/python"))
@@ -91,13 +91,19 @@ def check_checkout() -> None:
         report("WARN", "interpreter", "versions differ from uv.lock: " + ", ".join(mismatched))
     else:
         report("OK", "interpreter", f"{OBI_ONE_PYTHON} matches uv.lock for {', '.join(LOCKED_PACKAGES)}")
-    scripts = run([str(OBI_ONE_PYTHON), "-c", "import obi_scripts; print(obi_scripts.__file__)"], cwd="/")
+    # Checked from outside the repo: the venv has a namespace package `scripts` (stray files of
+    # other packages) that wins unless this repo is installed as a path entry (compat mode).
+    install = f"cd {REPO} && uv pip install --python {OBI_ONE_PYTHON} -e ."
+    probe = "import scripts.paths, scripts; print(scripts.__file__)"
+    scripts = run([str(OBI_ONE_PYTHON), "-c", probe], cwd="/")
+    origin = scripts.stdout.strip()
     if scripts.returncode:
-        report("FAIL", "obi_scripts", f"not installed in {OBI_ONE_PYTHON}; run: uv pip install --python {OBI_ONE_PYTHON} -e {REPO}")
-    elif not scripts.stdout.strip().startswith(str(REPO)):
-        report("WARN", "obi_scripts", f"imported from {scripts.stdout.strip()}, not {REPO}; reinstall with -e {REPO}")
+        report("FAIL", "scripts", f"not installed in {OBI_ONE_PYTHON}; run: {install}")
+    elif not origin.startswith(str(REPO / "scripts")):
+        what = "a namespace package of other packages' files" if origin == "None" else origin
+        report("FAIL", "scripts", f"`import scripts` resolves to {what}, not {REPO}; reinstall with: {install} (pyproject.toml sets the compat editable mode this needs)")
     else:
-        report("OK", "obi_scripts", f"installed in editable mode from {REPO}")
+        report("OK", "scripts", f"installed in editable mode from {REPO}")
 
 
 def check_service(url: str) -> None:

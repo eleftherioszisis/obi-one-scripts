@@ -8,7 +8,7 @@ from pathlib import Path
 
 import libsonata
 
-from obi_scripts.obi_launch import CampaignSpec
+from scripts.obi_launch import CampaignSpec
 from obi_one.core.info import Info
 from obi_one.core.tuple import NamedTuple
 from obi_one.scientific.blocks.neuron_sets.id import PointPopulationIDNeuronSet

@@ -15,7 +15,7 @@ import logging
 from pathlib import Path
 from uuid import UUID
 
-from obi_scripts import obi_launch
+from scripts import obi_launch
 from run_campaigns_via_ui import campaign_ok, launch_all
 
 L = logging.getLogger("relaunch")
