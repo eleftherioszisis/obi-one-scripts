@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "obi-one-scripts"
+version = "0.1.0"
+description = "Scripts and tools to launch obi-one tasks in the staging cloud and test obi-one branches"
+requires-python = ">=3.12"
+# Everything else (obi-one, entitysdk, httpx, obi_auth, libsonata, ...) comes from the obi-one
+# virtualenv this package is installed into: uv pip install --python ../obi-one/.venv/bin/python -e .
+dependencies = ["rich"]
+
+[tool.setuptools]
+packages = ["obi_scripts"]

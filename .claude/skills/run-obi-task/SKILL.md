@@ -5,15 +5,15 @@ description: Launch obi-one tasks in the staging cloud from this repo, or test a
 
 # Run an obi-one task in the staging cloud
 
-Full reference: `AGENTS.md` (tokens, scripts, pitfalls). Follow these steps in order; run every command from the obi-one-scripts directory.
+Full reference: `AGENTS.md` (layout, tokens, scripts, pitfalls). Follow these steps in order; run every command from the obi-one-scripts root. Task scripts are in `tasks/<task>/`, the campaign tools in `campaigns/`, the launch tools in `bin/`.
 
 ## 1. Preflight
 
 ```bash
-python3 doctor.py
+python3 bin/doctor.py
 ```
 
-It lists what is missing. Fix each FAIL as below, then run it again with the token until it prints "Ready to launch.".
+It lists what is missing. If it reports `obi_scripts` as not installed, run `uv pip install --python ../obi-one/.venv/bin/python -e .` (needed again after `make install` in obi-one). Fix each FAIL as below, then run it again with the token until it prints "Ready to launch.".
 
 ## 2. Platform token
 
@@ -21,12 +21,12 @@ obi-one and launch-system calls need the token of a staging UI login. An `obi_au
 
 > Please run: `! umask 077; printf '%s' '<token from the staging UI>' > /tmp/obi_access_token`
 
-Then pass `ACCESS_TOKEN_FILE=/tmp/obi_access_token` to every launch command. The token lasts about an hour: launch right after receiving it, and if `doctor.py` shows under 15 minutes left for a long run, ask for a fresh one (the file can be replaced while a run is polling). Never print the token.
+Then pass `ACCESS_TOKEN_FILE=/tmp/obi_access_token` to every launch command. The token lasts about an hour: launch right after receiving it, and if `bin/doctor.py` shows under 15 minutes left for a long run, ask for a fresh one (the file can be replaced while a run is polling). Never print the token.
 
 ## 3. Tunnel
 
 ```bash
-./tunnel.sh start
+bin/tunnel.sh start
 ```
 
 If it reports an expired AWS SSO session, ask the user to run `! aws sso login --profile BastionUserAccess-staging`, then retry.
@@ -45,11 +45,11 @@ If it reports an expired AWS SSO session, ask the user to run `! aws sso login -
 
 ## 5. Launch
 
-- A single task: the matching `run_<task>.py` / `*_branch.py` script, e.g. `ACCESS_TOKEN_FILE=/tmp/obi_access_token ../obi-one/.venv/bin/python run_circuit_simulation_nest_branch.py`.
-- Simulation campaigns as the UI generates them: write or reuse a spec module (`nest_campaigns.py` is the example), then
+- A single task: the matching script in `tasks/<task>/`, e.g. `ACCESS_TOKEN_FILE=/tmp/obi_access_token ../obi-one/.venv/bin/python tasks/circuit_simulation/run_circuit_simulation_nest_branch.py`.
+- Simulation campaigns as the UI generates them: write or reuse a spec module in `campaigns/` (`campaigns/nest_campaigns.py` is the example), then
 
   ```bash
-  ACCESS_TOKEN_FILE=/tmp/obi_access_token ../obi-one/.venv/bin/python run_campaigns_via_ui.py \
+  ACCESS_TOKEN_FILE=/tmp/obi_access_token ../obi-one/.venv/bin/python campaigns/run_campaigns_via_ui.py \
     --specs nest_campaigns --circuit-id <uuid> --staged-circuit <circuit_config.json> --tag <name>
   ```
 
@@ -58,20 +58,20 @@ Long runs: start them in the background with their output in a log file, note th
 ## 6. When something fails
 
 - Launch `500 Failed to submit task job`: read launch-system's reply (`obi_launch` prints it; otherwise the line after `Job submission failed!` in `/tmp/obi-one-scripts/service-<port>.log`). `token_not_found` means the wrong or a stale token: go back to step 2.
-- Job `error`: read its stderr in the saved job log. An entitycore `502 Bad Gateway` is transient: `relaunch_failed_simulations.py out/campaigns/<tag>` (it does not regenerate).
-- Tunnel refused: `./tunnel.sh start`.
+- Job `error`: read its stderr in the saved job log. An entitycore `502 Bad Gateway` is transient: `campaigns/relaunch_failed_simulations.py out/campaigns/<tag>` (it does not regenerate).
+- Tunnel refused: `bin/tunnel.sh start`.
 
 Do not call the cluster broken until the service log and the job log say so.
 
 ## 7. Verify
 
-Download the results and compare them with the config (reports, neurons, frames, windows, units). For NEST, `analyze_nest_campaign_results.py out/campaigns/<tag> <circuit_config.json>` also reruns each config locally and against an independent reference.
+Download the results and compare them with the config (reports, neurons, frames, windows, units). For NEST, `campaigns/analyze_nest_campaign_results.py out/campaigns/<tag> <circuit_config.json>` also reruns each config locally and against an independent reference.
 
 ## 8. Clean up
 
 ```bash
 bin/serve_branch.sh stop
-./tunnel.sh stop                 # unless the user wants it kept
+bin/tunnel.sh stop                 # unless the user wants it kept
 bin/cleanup_branch_pins.sh       # list pin branches; delete with --yes <branch> only if the user agrees
 rm -f /tmp/obi_access_token
 ```

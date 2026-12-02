@@ -1,4 +1,4 @@
-# Shared settings and helpers for the bin/ scripts and tunnel.sh. Source it; do not run it.
+# Shared settings and helpers for the bin/ scripts. Source it; do not run it.
 #
 #   OBI_ONE_DIR        obi-one checkout to serve (default: ../obi-one next to this repo)
 #   OBI_ONE_PYTHON     interpreter (default: $OBI_ONE_DIR/.venv/bin/python)

@@ -8,20 +8,20 @@ Read this before creating, editing or running task launch scripts.
 
 | Path | Role |
 |------|------|
-| `doctor.py` | Preflight: checkout and interpreter, service and the commit its jobs run, tunnel, AWS session, tokens. Run it first. |
-| `tunnel.sh` | `start` / `status` / `stop` the staging launch-system tunnel on `https://127.0.0.1:4444` (background, with keepalive) |
-| `bin/serve_branch.sh` | `start <launch-sha> [port]` / `status` / `stop` a local obi-one service whose jobs run a given commit |
+| `bin/doctor.py` | Preflight: checkout and interpreter, `obi_scripts` install, service and the commit its jobs run, tunnel, AWS session, tokens. Run it first. |
+| `bin/tunnel.sh` | `start` / `status` / `stop` the staging launch-system tunnel on `https://127.0.0.1:4444` (background, with keepalive) |
+| `bin/serve_branch.sh` | `start <launch-sha> [port]` / `status` / `stop` a local obi-one service whose jobs run a given commit (runs `bin/serve_obi_one_branch.py`) |
 | `bin/make_branch_pin.sh` | Push the throwaway commit that makes workers install an obi-one feature commit |
 | `bin/cleanup_branch_pins.sh` | List / delete those throwaway branches |
-| `platform_token.py` | Reads and checks the platform token (`ACCESS_TOKEN` or `ACCESS_TOKEN_FILE`) |
-| `obi_launch.py` | Library: generate through the UI endpoint, estimate / launch / follow a job, download results |
-| `run_campaigns_via_ui.py` | Generic driver: generate campaigns through the UI endpoint, launch every simulation, download everything |
-| `relaunch_failed_simulations.py` | Relaunch the failed or skipped simulations of a driver run |
-| `nest_campaigns.py`, `analyze_nest_campaign_results.py` | NEST campaign specs for the driver, and their result checks (local rerun + independent reference) |
-| `run_*.py` | Task-specific scripts: build a config, submit it, poll it |
-| `utils.py` | `RemoteTaskManager`, HTTP clients for obi-one / launch-system / entitycore |
+| `obi_scripts/` | Shared package, installed in editable mode into obi-one's venv: `platform_token` (reads and checks the platform token), `obi_launch` (generate through the UI endpoint, estimate / launch / follow a job, download results), `utils` (`RemoteTaskManager`, HTTP clients for obi-one / launch-system / entitycore), `paths` (`OUT_DIR`, `DATA_DIR`) |
+| `tasks/<task>/run_*.py` | Task-specific scripts, one folder per task: build a config, submit it, poll it |
+| `campaigns/run_campaigns_via_ui.py` | Generic driver: generate campaigns through the UI endpoint, launch every simulation, download everything |
+| `campaigns/relaunch_failed_simulations.py` | Relaunch the failed or skipped simulations of a driver run |
+| `campaigns/nest_campaigns.py`, `campaigns/analyze_nest_campaign_results.py` | NEST campaign specs for the driver, and their result checks (local rerun + independent reference) |
+| `tools/cloud_dashboard.py` | Local web page to start and watch some task scripts |
+| `data/`, `legacy/` | Script inputs; files no script uses any more |
 | `../obi-one/` | Sibling obi-one checkout (`OBI_ONE_DIR`), with its `.venv` (`OBI_ONE_PYTHON`) |
-| `out/<task>/` | Outputs (git-ignored) |
+| `out/<task>/` | Outputs of every script, wherever it lives (git-ignored) |
 
 Long-running processes write pid files and logs to `$OBI_SCRIPTS_STATE` (default `/tmp/obi-one-scripts`): `tunnel.log`, `service-<port>.log`, `service-<port>.ref`.
 
@@ -38,18 +38,26 @@ Never commit, print or summarize a token. Delete the token file when done.
 
 Agents have no terminals: the tunnel and the service run as background processes started by the scripts, which survive the shell that started them. Stop them with the same scripts (they stop only pids from their own pid files). Do not use `pkill -f <script name>`: it also matches the shell running the command. For the same reason, wait for a background run on its pid (`while kill -0 <pid>; do sleep 15; done`) or its log, not with `pgrep -f <script name>`.
 
+Once per obi-one virtualenv (again after `make install` in obi-one, whose `uv sync` removes it), install this repo's shared package into it, so scripts in every folder can import `obi_scripts`:
+
+```bash
+uv pip install --python ../obi-one/.venv/bin/python -e .
+```
+
+Then, from the repo root:
+
 ```bash
 cd /path/to/obi-one-scripts
-python3 doctor.py                         # what is missing?
-./tunnel.sh start                         # launch-system on https://127.0.0.1:4444
+python3 bin/doctor.py                         # what is missing?
+bin/tunnel.sh start                         # launch-system on https://127.0.0.1:4444
 bin/serve_branch.sh start <launch-sha>    # obi-one on http://127.0.0.1:8101 (see "Testing an obi-one branch")
-ACCESS_TOKEN_FILE=/tmp/obi_access_token python3 doctor.py   # expect "Ready to launch."
-ACCESS_TOKEN_FILE=/tmp/obi_access_token ../obi-one/.venv/bin/python run_<task>.py
+ACCESS_TOKEN_FILE=/tmp/obi_access_token python3 bin/doctor.py   # expect "Ready to launch."
+ACCESS_TOKEN_FILE=/tmp/obi_access_token ../obi-one/.venv/bin/python tasks/<task>/run_<task>.py
 ```
 
 To run a released obi-one instead of a branch, `cd ../obi-one && make run-local` serves on `:8100`; point scripts at it with `OBI_ONE_URL=http://127.0.0.1:8100` (`RemoteTaskManager` with `obi_one_deployment="local"` already does).
 
-If `tunnel.sh start` says the AWS SSO session expired, ask the user to run `! aws sso login --profile BastionUserAccess-staging`; it needs a browser.
+If `bin/tunnel.sh start` says the AWS SSO session expired, ask the user to run `! aws sso login --profile BastionUserAccess-staging`; it needs a browser.
 
 ## Testing an obi-one branch in the cloud
 
@@ -57,21 +65,21 @@ The worker clones obi-one at the `ref` the service submits (`tag:<release>` by d
 
 1. `bin/make_branch_pin.sh <feature-sha>` — pushes `tmp/e2e-<short-sha>`: the feature commit plus one commit that points the obi-one line of every `dependencies/*.txt` (or only the files named after the sha) at `git+…@<feature-sha>`. It works in a temporary worktree, never touches the feature branch, reuses an existing pin of the same commit, and prints `PIN_COMMIT=<sha>`.
 2. `bin/serve_branch.sh start <PIN_COMMIT>` — serves `$OBI_ONE_DIR` (check out the feature branch there, or point `OBI_ONE_DIR` at a worktree of it) so that jobs are submitted with `ref=commit:<PIN_COMMIT>`. It prints the obi-one line of every dependency file of that commit, and warns if none installs from git.
-3. Run a `*_branch.py` script or `run_campaigns_via_ui.py`; they use `OBI_ONE_URL` (default `http://127.0.0.1:8101`).
-4. When done: `bin/serve_branch.sh stop`, `./tunnel.sh stop`, and `bin/cleanup_branch_pins.sh` (list) / `bin/cleanup_branch_pins.sh --yes <branch>` (delete; only `tmp/e2e-*` branches whose tip is a pin commit are ever deleted).
+3. Run a `tasks/*/run_*_branch.py` script or `campaigns/run_campaigns_via_ui.py`; they use `OBI_ONE_URL` (default `http://127.0.0.1:8101`).
+4. When done: `bin/serve_branch.sh stop`, `bin/tunnel.sh stop`, and `bin/cleanup_branch_pins.sh` (list) / `bin/cleanup_branch_pins.sh --yes <branch>` (delete; only `tmp/e2e-*` branches whose tip is a pin commit are ever deleted).
 
-A worktree has no `.venv`. To serve one, reuse another checkout's interpreter with `OBI_ONE_PYTHON=../obi-one/.venv/bin/python`; the code comes from `OBI_ONE_DIR` (`PYTHONPATH`). `doctor.py` warns when the installed versions differ from that checkout's `uv.lock`.
+A worktree has no `.venv`. To serve one, reuse another checkout's interpreter with `OBI_ONE_PYTHON=../obi-one/.venv/bin/python`; the code comes from `OBI_ONE_DIR` (`PYTHONPATH`). `bin/doctor.py` warns when the installed versions differ from that checkout's `uv.lock`.
 
 ## Generate through the UI endpoint
 
 Test what the UI does: post the ScanConfig as JSON to its `/generated/<name>-generate-grid` endpoint (`obi_launch.generate_via_ui`), then launch each generated Simulation as the generic `circuit_simulation`. Generating locally with `GridScanGenerationTask` skips the service's behavior: for example the service stages only a circuit's nodes, so a config that reads edge files works locally and fails in the UI.
 
-`run_campaigns_via_ui.py` does all of it for a spec module that defines `build(circuit_id, staged_circuit) -> dict[str, obi_launch.CampaignSpec]` (see `nest_campaigns.py`): generation (or the expected 400/422 refusal), download of every Simulation's assets, parallel launches with the task-type dispatch checked, result downloads, and a `summary.json`.
+`campaigns/run_campaigns_via_ui.py` does all of it for a spec module that defines `build(circuit_id, staged_circuit) -> dict[str, obi_scripts.obi_launch.CampaignSpec]` (see `campaigns/nest_campaigns.py`; `--specs` takes a module name importable from `campaigns/`): generation (or the expected 400/422 refusal), download of every Simulation's assets, parallel launches with the task-type dispatch checked, result downloads, and a `summary.json`.
 
 ```bash
-ACCESS_TOKEN_FILE=/tmp/obi_access_token ../obi-one/.venv/bin/python run_campaigns_via_ui.py \
+ACCESS_TOKEN_FILE=/tmp/obi_access_token ../obi-one/.venv/bin/python campaigns/run_campaigns_via_ui.py \
   --specs nest_campaigns --circuit-id <uuid> --staged-circuit out/.../circuit_config.json --tag 1n
-ACCESS_TOKEN_FILE=/tmp/obi_access_token ../obi-one/.venv/bin/python relaunch_failed_simulations.py out/campaigns/1n
+ACCESS_TOKEN_FILE=/tmp/obi_access_token ../obi-one/.venv/bin/python campaigns/relaunch_failed_simulations.py out/campaigns/1n
 ```
 
 `--generate-only` stops after generation; `relaunch_failed_simulations.py` relaunches the failed or skipped simulations of a run without generating again.
@@ -82,16 +90,15 @@ Single-task cloud scripts follow this shape:
 
 ```python
 import logging
-from pathlib import Path
-
 import obi_one as obi
 from entitysdk import models
 from obi_one import LAB_ID_STAGING_TEST, PROJECT_ID_STAGING_TEST
 from obi_one.types import TaskType
 
-from utils import RemoteTaskManager
+from obi_scripts.paths import OUT_DIR
+from obi_scripts.utils import RemoteTaskManager
 
-OUTPUT_DIR = Path(__file__).parent / "out/<task_name>/cloud"
+OUTPUT_DIR = OUT_DIR / "<task_name>/cloud"
 
 # Always use the staging test lab/project from obi-one unless the user overrides.
 DOMAINS = {"cell_a": {"virtual_lab_id": LAB_ID_STAGING_TEST, "project_id": PROJECT_ID_STAGING_TEST}}
@@ -121,18 +128,18 @@ if __name__ == "__main__":
     manager.run_task(config_id=config.id, activity_type=models.TaskActivity, check_mode="obi-one")
 ```
 
-`RemoteTaskManager` reads the platform token through `platform_token.access_token()`. To relaunch an existing config, skip `create_config` and pass its UUID to `run_task`.
+`RemoteTaskManager` reads the platform token through `obi_scripts.platform_token.access_token()`. Build paths from `OUT_DIR` / `DATA_DIR`, not from `__file__`, so outputs land in the repo-level `out/` whichever folder the script is in. To relaunch an existing config, skip `create_config` and pass its UUID to `run_task`.
 
 ### Adding a new task script
 
 1. Find the obi-one example notebook or scan config under `obi-one/examples/obi_one/scientific/tasks/<task>/`.
-2. Mirror its `ScanConfig` + `GridScanGenerationTask` setup in `create_config()` (or, for simulation campaigns, write a spec module for `run_campaigns_via_ui.py`).
+2. Mirror its `ScanConfig` + `GridScanGenerationTask` setup in `create_config()` (or, for simulation campaigns, write a spec module in `campaigns/` for `run_campaigns_via_ui.py`).
 3. Look up `TaskType.<name>` in `obi-one/obi_one/types.py` and the task registration in `obi-one/app/mappings.py`.
-4. Name the file `run_<task_snake_case>.py`, write outputs under `out/`, use `CircuitFromID` (or another `*FromID`) so staging happens on the worker.
+4. Put it in `tasks/<task>/` as `run_<task_snake_case>.py`, write outputs under `OUT_DIR`, use `CircuitFromID` (or another `*FromID`) so staging happens on the worker.
 
 ## Verifying results
 
-A job ending `done` is not a check. Download the result (`obi_launch.download_result`) and compare it with what the config asks for (reports, neurons, frames, windows, units). For simulators that run locally, rerun the downloaded config against the locally staged circuit and compare: `analyze_nest_campaign_results.py` does both for NEST, plus an independent PyNEST reference for current-clamp-only runs.
+A job ending `done` is not a check. Download the result (`obi_launch.download_result`) and compare it with what the config asks for (reports, neurons, frames, windows, units). For simulators that run locally, rerun the downloaded config against the locally staged circuit and compare: `campaigns/analyze_nest_campaign_results.py` does both for NEST, plus an independent PyNEST reference for current-clamp-only runs.
 
 ## Diagnosing failures
 
@@ -140,11 +147,11 @@ A job ending `done` is not a check. Download the result (`obi_launch.download_re
 |---------|--------------|------------|
 | `500 Failed to submit task job` on launch | launch-system refused the job; obi-one hides why | Read the reply in the service log: the line after `Job submission failed!` in `$OBI_SCRIPTS_STATE/service-<port>.log` (`obi_launch` prints it with the error) |
 | … whose reply is `404 token_not_found` | Not a platform token (e.g. `obi_auth`), or its login session is gone | Get a fresh token from a staging UI login (see Tokens) |
-| `401` on `/declared/task/...` | Platform token missing, expired or truncated | Same; `doctor.py` shows the minutes left |
-| `Connection refused` to `127.0.0.1:4444` | Tunnel down (SSM closes idle sessions after ~20 min) | `./tunnel.sh start` (it keeps the tunnel alive from then on) |
-| Job `error` with `502 Bad Gateway` from entitycore in its stderr | Transient staging error, often at job start | `relaunch_failed_simulations.py`; nothing to debug |
+| `401` on `/declared/task/...` | Platform token missing, expired or truncated | Same; `bin/doctor.py` shows the minutes left |
+| `Connection refused` to `127.0.0.1:4444` | Tunnel down (SSM closes idle sessions after ~20 min) | `bin/tunnel.sh start` (it keeps the tunnel alive from then on) |
+| Job `error` with `502 Bad Gateway` from entitycore in its stderr | Transient staging error, often at job start | `campaigns/relaunch_failed_simulations.py`; nothing to debug |
 | `500` from a `/generated/...` endpoint | The service failed generating the config (e.g. reading files it did not stage) | The traceback is in the service log; reproduce with the same payload (`payload.json`) |
-| `ModuleNotFoundError: rich` | `utils.py` dependency | `../obi-one/.venv/bin/pip install rich` |
+| `ModuleNotFoundError: obi_scripts` (or `rich`) | This repo is not installed in obi-one's venv, e.g. after `make install` there (`uv sync` removes it) | `uv pip install --python ../obi-one/.venv/bin/python -e .` from this repo |
 | `MarkupError` while polling | `rich.print` chokes on `[...]` in stderr | Use `obi_launch.wait_for_job` / plain printing |
 | Job `error` after staging the circuit | Worker-side failure (e.g. MOD compile) | Read the job's stderr (saved by `obi_launch.launch_and_wait` to the job log) |
 
@@ -152,7 +159,7 @@ Before blaming the cluster, read the service log and the job log.
 
 ## Agent checklist
 
-- [ ] `python3 doctor.py` reports "Ready to launch." (with `ACCESS_TOKEN_FILE` set)
+- [ ] `python3 bin/doctor.py` reports "Ready to launch." (with `ACCESS_TOKEN_FILE` set)
 - [ ] Branch tests: the service runs the pin commit (`bin/serve_branch.sh status`), not the feature commit
 - [ ] Configs generated through the UI endpoint when testing what the UI does
 - [ ] Final job status checked, results downloaded and compared with the config

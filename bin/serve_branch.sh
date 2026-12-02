@@ -46,7 +46,7 @@ start() {
 
   spawn_detached "$(logfile "$port")" "$(pidfile "$port")" bash -c \
     'cd "$0" && set -a && { source .env.run-local 2>/dev/null || true; } && set +a && PYTHONPATH="$0" OBI_ONE_PORT="$1" OBI_ONE_LAUNCH_COMMIT="$2" exec "$3" "$4"' \
-    "$OBI_ONE_DIR" "$port" "$sha" "$OBI_ONE_PYTHON" "$SCRIPTS_DIR/serve_obi_one_branch.py"
+    "$OBI_ONE_DIR" "$port" "$sha" "$OBI_ONE_PYTHON" "$SCRIPTS_DIR/bin/serve_obi_one_branch.py"
   printf 'launch_commit=%s\ncode_dir=%s\ncode_head=%s\n' "$sha" "$OBI_ONE_DIR" \
     "$(git -C "$OBI_ONE_DIR" rev-parse HEAD)" >"$(reffile "$port")"
 
