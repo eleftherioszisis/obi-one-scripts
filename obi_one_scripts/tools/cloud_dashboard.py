@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -94,7 +95,7 @@ def _run_script(run: TaskRun):
     STORE.update_run(run.run_id, status="running", started_at=time.time())
 
     proc = subprocess.Popen(
-        ["python", run.script_path],
+        [sys.executable, run.script_path],
         cwd=str(ROOT),
         env=env,
         stdout=subprocess.PIPE,

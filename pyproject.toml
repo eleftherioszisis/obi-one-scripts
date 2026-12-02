@@ -1,15 +1,38 @@
-[build-system]
-requires = ["setuptools>=64"]
-build-backend = "setuptools.build_meta"
-
 [project]
 name = "obi-one-scripts"
 version = "0.1.0"
 description = "Scripts and tools to launch obi-one tasks in the staging cloud and test obi-one branches"
-requires-python = ">=3.12"
-# Everything else (obi-one, entitysdk, httpx, obi_auth, libsonata, ...) comes from the obi-one
-# virtualenv this package is installed into: uv pip install --python ../obi-one/.venv/bin/python -e .
-dependencies = ["rich"]
+readme = "README.md"
+requires-python = ">=3.12.2, <3.13"
+dependencies = [
+    # NEST runs locally in the campaign checks (campaigns/analyze_nest_campaign_results.py).
+    "obi-one[nest]>=2026.12.1",
+    "entitysdk>=0.22.1",
+    "obi-auth>=0.3.0",
+    "httpx>=0.28",
+    "h5py>=3.12",
+    "libsonata>=0.1.30",
+    "numpy>=2.0",
+    "rich>=14.1.0",
+]
+
+[project.optional-dependencies]
+# obi_one_scripts/tasks/emodel/run_emodel_optimization.py: `make install-emodel` or `uv run --extra emodel`.
+emodel = ["obi-one[emodel]"]
+
+[dependency-groups]
+dev = ["ruff>=0.15.11"]
+
+# `make install` (uv sync) installs this project into the repo's .venv in editable mode, so the
+# scripts in every folder import the shared code as `obi_one_scripts.scripts...`. Nothing is
+# installed outside the repo.
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["obi_one_scripts*"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100

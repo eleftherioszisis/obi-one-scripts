@@ -18,9 +18,17 @@ Scripts and tools to launch [obi-one](https://github.com/openbraininstitute/obi-
 
 ## Setup
 
-### 1. obi-one
+### 1. This repository
 
-Clone obi-one next to this repository (`../obi-one`), with its dependencies:
+Requires [uv](https://docs.astral.sh/uv/). Clone the repository, then:
+```
+make install
+```
+This creates `.venv` with the locked dependencies (`uv.lock`), including obi-one from PyPI. Scripts then run with `uv run --locked <script>.py`. `make install-emodel` also installs obi-one's `emodel` extra, which only `run_emodel_optimization.py` needs. `make help` lists the other targets (`compile-deps`, `upgrade-deps`, `check-deps`, `doctor`, `lint`, `format`).
+
+### 2. obi-one (only to run a local obi-one service)
+
+Scripts launch tasks through an obi-one service. To run one locally (the released code, or an obi-one branch to test), clone obi-one next to this repository (`../obi-one`). It needs:
 ```
 brew install uv open-mpi boost cmake
 ```
@@ -40,14 +48,6 @@ make install-service
 
 Note 1: installation may fail on an outdated `brain-indexer`; run `make upgrade-deps` before `make install`.
 Note 2: `make install` alone doesn't install python-multipart, which the service needs.
-
-### 2. This repository
-
-Install this repository's `obi_one_scripts` package into obi-one's virtualenv, in editable mode, so every script can import it:
-```
-uv pip install --python ../obi-one/.venv/bin/python -e .
-```
-Repeat this whenever that virtualenv is recreated (e.g. after `make install` in obi-one, whose `uv sync` removes it). `python3 bin/doctor.py` checks that `obi_one_scripts` is installed from this repo.
 
 ### 3. AWS access for the launch-system tunnel
 
@@ -77,11 +77,11 @@ Install the Session Manager plugin ([installation](https://docs.aws.amazon.com/s
 
 ## Launching a task
 
-Run everything from this repository's root, with obi-one's interpreter.
+Run the commands from this repository.
 
 1. **Check what is missing:**
    ```
-   python3 bin/doctor.py
+   make doctor
    ```
 2. **Tunnel** to the staging launch-system on `https://127.0.0.1:4444`, in the background with a keepalive (it runs `aws sso login` when the SSO session expired):
    ```
@@ -99,13 +99,21 @@ Run everything from this repository's root, with obi-one's interpreter.
    umask 077; printf '%s' '<token>' > /tmp/obi_access_token
    export ACCESS_TOKEN_FILE=/tmp/obi_access_token
    ```
-   It lasts about an hour. An `obi_auth` token does not work here: launch-system rejects it with `token_not_found`. `bin/doctor.py` shows which token is set and how long it has left.
+   It lasts about an hour. An `obi_auth` token does not work here: launch-system rejects it with `token_not_found`. `make doctor` shows which token is set and how long it has left.
 5. **Run a script:**
    ```
-   ../obi-one/.venv/bin/python obi_one_scripts/tasks/circuit_extraction/run_circuit_extraction_cloud.py
+   uv run --locked obi_one_scripts/tasks/circuit_extraction/run_circuit_extraction_cloud.py
    ```
 
 Scripts use the staging test virtual lab and project (`LAB_ID_STAGING_TEST`, `PROJECT_ID_STAGING_TEST` from obi-one) and write to `out/<task>/`. Task types and their launch definitions are in obi-one's [`app/mappings.py`](https://github.com/openbraininstitute/obi-one/blob/main/app/mappings.py).
+
+### With unreleased obi-one code
+
+Scripts use the obi-one release locked in `uv.lock`. To build configs with code that is not released yet (e.g. a new ScanConfig of an obi-one branch), put that checkout first on the path:
+```
+PYTHONPATH=../obi-one uv run --locked obi_one_scripts/campaigns/run_campaigns_via_ui.py ...
+```
+`make doctor` shows which obi-one the scripts import.
 
 ## Testing an obi-one branch
 
@@ -114,23 +122,27 @@ The cloud worker installs obi-one from the task's `launch_scripts/.../dependenci
 ```
 bin/make_branch_pin.sh <feature-commit-sha>     # pushes tmp/e2e-<sha>; prints PIN_COMMIT=<sha>
 bin/serve_branch.sh start <PIN_COMMIT>          # serves ../obi-one on :8101; jobs run the pin commit
-../obi-one/.venv/bin/python obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nest_branch.py
+uv run --locked obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nest_branch.py
 bin/serve_branch.sh stop
 bin/cleanup_branch_pins.sh                      # list the pin branches; --yes <branch> deletes one
 ```
 
-Check out the feature branch in `../obi-one` first, or point `OBI_ONE_DIR` at a checkout of it (with `OBI_ONE_PYTHON` set to an interpreter that has obi-one's dependencies). The pin commit only edits the dependency files, and is never pushed to the feature branch.
+Check out the feature branch in `../obi-one` first, or point `OBI_ONE_DIR` at a checkout of it (with `OBI_ONE_PYTHON` set to an interpreter that has obi-one's service dependencies). The service runs from that checkout with its own venv. The pin commit only edits the dependency files, and is never pushed to the feature branch. If the scripts need the branch's code too, add `PYTHONPATH=../obi-one` as above.
 
 ## Simulation campaigns through the UI endpoint
 
 `obi_one_scripts/campaigns/run_campaigns_via_ui.py` posts each campaign of a spec module to the service's `/generated/<config>-generate-grid` endpoint, as the UI does, launches every generated simulation, and downloads the configs and results to `out/campaigns/<tag>/`:
 
 ```
-../obi-one/.venv/bin/python obi_one_scripts/campaigns/run_campaigns_via_ui.py --specs nest_campaigns \
+uv run --locked obi_one_scripts/campaigns/run_campaigns_via_ui.py --specs nest_campaigns \
   --circuit-id <uuid> --staged-circuit <circuit_config.json> --tag <name>
-../obi-one/.venv/bin/python obi_one_scripts/campaigns/relaunch_failed_simulations.py out/campaigns/<name>
-../obi-one/.venv/bin/python obi_one_scripts/campaigns/analyze_nest_campaign_results.py out/campaigns/<name> <circuit_config.json>
+uv run --locked obi_one_scripts/campaigns/relaunch_failed_simulations.py out/campaigns/<name>
+uv run --locked obi_one_scripts/campaigns/analyze_nest_campaign_results.py out/campaigns/<name> <circuit_config.json>
 ```
+
+## Dependencies
+
+`pyproject.toml` declares the dependencies and `uv.lock` pins them. After changing `pyproject.toml`, run `make compile-deps` and commit both files; `make upgrade-deps` moves every pin to its latest version, and `make check-deps` checks the lock is up to date.
 
 ## Troubleshooting
 

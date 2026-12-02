@@ -10,10 +10,10 @@ Full reference: `AGENTS.md` (layout, tokens, scripts, pitfalls). Follow these st
 ## 1. Preflight
 
 ```bash
-python3 bin/doctor.py
+make doctor
 ```
 
-It lists what is missing. If it reports a FAIL for `obi_one_scripts` (not installed, or installed from another checkout), run `uv pip install --python ../obi-one/.venv/bin/python -e .` from the repo root (needed again after `make install` in obi-one). Fix each FAIL as below, then run it again with the token until it prints "Ready to launch.".
+It lists what is missing. If it reports a FAIL for the scripts' venv, run `make install`. Run every script with `uv run --locked <script>.py`. Fix each FAIL as below, then run it again with the token until it prints "Ready to launch.".
 
 ## 2. Platform token
 
@@ -41,15 +41,15 @@ If it reports an expired AWS SSO session, ask the user to run `! aws sso login -
   bin/serve_branch.sh start <PIN_COMMIT>        # http://127.0.0.1:8101
   ```
 
-  Serve the pin commit, never the feature commit: only the pin makes workers install the branch code. For a checkout without `.venv`, set `OBI_ONE_PYTHON=<other checkout>/.venv/bin/python`.
+  Serve the pin commit, never the feature commit: only the pin makes workers install the branch code. If the scripts themselves need the branch's code (e.g. an unreleased ScanConfig), prefix them with `PYTHONPATH=../obi-one`. For a checkout without `.venv`, set `OBI_ONE_PYTHON=<other checkout>/.venv/bin/python`.
 
 ## 5. Launch
 
-- A single task: the matching script in `obi_one_scripts/tasks/<task>/`, e.g. `ACCESS_TOKEN_FILE=/tmp/obi_access_token ../obi-one/.venv/bin/python obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nest_branch.py`.
+- A single task: the matching script in `obi_one_scripts/tasks/<task>/`, e.g. `ACCESS_TOKEN_FILE=/tmp/obi_access_token uv run --locked obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nest_branch.py`.
 - Simulation campaigns as the UI generates them: write or reuse a spec module in `obi_one_scripts/campaigns/` (`obi_one_scripts/campaigns/nest_campaigns.py` is the example), then
 
   ```bash
-  ACCESS_TOKEN_FILE=/tmp/obi_access_token ../obi-one/.venv/bin/python obi_one_scripts/campaigns/run_campaigns_via_ui.py \
+  ACCESS_TOKEN_FILE=/tmp/obi_access_token uv run --locked obi_one_scripts/campaigns/run_campaigns_via_ui.py \
     --specs nest_campaigns --circuit-id <uuid> --staged-circuit <circuit_config.json> --tag <name>
   ```
 

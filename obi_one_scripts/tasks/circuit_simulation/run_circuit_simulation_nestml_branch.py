@@ -15,8 +15,8 @@ custom model, which the NEST task generates and compiles on the launch-system ex
 
 Usage::
 
-    python obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nestml_branch.py --simplified-circuit-id <uuid>
-    python obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nestml_branch.py --nestml-circuit-id <uuid>   # skip 1-3
+    uv run --locked obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nestml_branch.py --simplified-circuit-id <uuid>
+    uv run --locked obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nestml_branch.py --nestml-circuit-id <uuid>   # skip 1-3
 """
 
 import argparse
