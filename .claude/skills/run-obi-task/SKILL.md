@@ -5,7 +5,7 @@ description: Launch obi-one tasks in the staging cloud from this repo, or test a
 
 # Run an obi-one task in the staging cloud
 
-Full reference: `AGENTS.md` (layout, tokens, scripts, pitfalls). Follow these steps in order; run every command from the obi-one-scripts root. Task scripts are in `tasks/<task>/`, the campaign tools in `campaigns/`, the launch tools in `bin/`.
+Full reference: `AGENTS.md` (layout, tokens, scripts, pitfalls). Follow these steps in order; run every command from the obi-one-scripts root. Task scripts are in `obi_one_scripts/tasks/<task>/`, the campaign tools in `obi_one_scripts/campaigns/`, the launch tools in `bin/`.
 
 ## 1. Preflight
 
@@ -13,7 +13,7 @@ Full reference: `AGENTS.md` (layout, tokens, scripts, pitfalls). Follow these st
 python3 bin/doctor.py
 ```
 
-It lists what is missing. If it reports a FAIL for `scripts` (not installed, or resolving somewhere else), run `uv pip install --python ../obi-one/.venv/bin/python -e .` from the repo root (needed again after `make install` in obi-one). Fix each FAIL as below, then run it again with the token until it prints "Ready to launch.".
+It lists what is missing. If it reports a FAIL for `obi_one_scripts` (not installed, or installed from another checkout), run `uv pip install --python ../obi-one/.venv/bin/python -e .` from the repo root (needed again after `make install` in obi-one). Fix each FAIL as below, then run it again with the token until it prints "Ready to launch.".
 
 ## 2. Platform token
 
@@ -45,11 +45,11 @@ If it reports an expired AWS SSO session, ask the user to run `! aws sso login -
 
 ## 5. Launch
 
-- A single task: the matching script in `tasks/<task>/`, e.g. `ACCESS_TOKEN_FILE=/tmp/obi_access_token ../obi-one/.venv/bin/python tasks/circuit_simulation/run_circuit_simulation_nest_branch.py`.
-- Simulation campaigns as the UI generates them: write or reuse a spec module in `campaigns/` (`campaigns/nest_campaigns.py` is the example), then
+- A single task: the matching script in `obi_one_scripts/tasks/<task>/`, e.g. `ACCESS_TOKEN_FILE=/tmp/obi_access_token ../obi-one/.venv/bin/python obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nest_branch.py`.
+- Simulation campaigns as the UI generates them: write or reuse a spec module in `obi_one_scripts/campaigns/` (`obi_one_scripts/campaigns/nest_campaigns.py` is the example), then
 
   ```bash
-  ACCESS_TOKEN_FILE=/tmp/obi_access_token ../obi-one/.venv/bin/python campaigns/run_campaigns_via_ui.py \
+  ACCESS_TOKEN_FILE=/tmp/obi_access_token ../obi-one/.venv/bin/python obi_one_scripts/campaigns/run_campaigns_via_ui.py \
     --specs nest_campaigns --circuit-id <uuid> --staged-circuit <circuit_config.json> --tag <name>
   ```
 
@@ -58,14 +58,14 @@ Long runs: start them in the background with their output in a log file, note th
 ## 6. When something fails
 
 - Launch `500 Failed to submit task job`: read launch-system's reply (`obi_launch` prints it; otherwise the line after `Job submission failed!` in `/tmp/obi-one-scripts/service-<port>.log`). `token_not_found` means the wrong or a stale token: go back to step 2.
-- Job `error`: read its stderr in the saved job log. An entitycore `502 Bad Gateway` is transient: `campaigns/relaunch_failed_simulations.py out/campaigns/<tag>` (it does not regenerate).
+- Job `error`: read its stderr in the saved job log. An entitycore `502 Bad Gateway` is transient: `obi_one_scripts/campaigns/relaunch_failed_simulations.py out/campaigns/<tag>` (it does not regenerate).
 - Tunnel refused: `bin/tunnel.sh start`.
 
 Do not call the cluster broken until the service log and the job log say so.
 
 ## 7. Verify
 
-Download the results and compare them with the config (reports, neurons, frames, windows, units). For NEST, `campaigns/analyze_nest_campaign_results.py out/campaigns/<tag> <circuit_config.json>` also reruns each config locally and against an independent reference.
+Download the results and compare them with the config (reports, neurons, frames, windows, units). For NEST, `obi_one_scripts/campaigns/analyze_nest_campaign_results.py out/campaigns/<tag> <circuit_config.json>` also reruns each config locally and against an independent reference.
 
 ## 8. Clean up
 

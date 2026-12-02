@@ -6,12 +6,13 @@ Scripts and tools to launch [obi-one](https://github.com/openbraininstitute/obi-
 
 | Path | Contents |
 |------|----------|
-| `scripts/` | Shared package: `utils` (`RemoteTaskManager`, HTTP clients), `obi_launch` (generate through the UI endpoint, launch and follow jobs, download results), `platform_token`, `paths` |
-| `tasks/<task>/` | Task launch scripts, `run_*.py`: `circuit_extraction`, `circuit_simplification`, `circuit_simulation`, `emodel`, `ion_channel_modeling`, `single_neuron_simulation`, `morphology`, `em_synapse_mapping`, `extracellular_recording` |
-| `campaigns/` | `run_campaigns_via_ui.py` (generate campaigns through the UI endpoint and launch them), `relaunch_failed_simulations.py`, NEST specs and result checks |
-| `bin/` | `doctor.py` (preflight), `tunnel.sh`, `serve_branch.sh`, `make_branch_pin.sh`, `cleanup_branch_pins.sh`, `serve_obi_one_branch.py` |
-| `tools/` | `cloud_dashboard.py`, a local web page to start and watch task scripts |
-| `data/` | Input files used by some scripts |
+| `obi_one_scripts/` | The Python package; all the code below is in it |
+| `obi_one_scripts/scripts/` | Shared code: `utils` (`RemoteTaskManager`, HTTP clients), `obi_launch` (generate through the UI endpoint, launch and follow jobs, download results), `platform_token`, `paths` |
+| `obi_one_scripts/tasks/<task>/` | Task launch scripts, `run_*.py`: `circuit_extraction`, `circuit_simplification`, `circuit_simulation`, `emodel`, `ion_channel_modeling`, `single_neuron_simulation`, `morphology`, `em_synapse_mapping`, `extracellular_recording` |
+| `obi_one_scripts/campaigns/` | `run_campaigns_via_ui.py` (generate campaigns through the UI endpoint and launch them), `relaunch_failed_simulations.py`, NEST specs and result checks |
+| `obi_one_scripts/tools/` | `cloud_dashboard.py`, a local web page to start and watch task scripts |
+| `bin/` | Command-line tools: `doctor.py` (preflight), `tunnel.sh`, `serve_branch.sh`, `make_branch_pin.sh`, `cleanup_branch_pins.sh`, `serve_obi_one_branch.py` |
+| `data/` | Input files used by some scripts (e.g. `data/input_spikes/` for `run_circuit_simulation_plasticity_cloud.py`) |
 | `legacy/` | Files no script uses any more (see [legacy/README.md](legacy/README.md)) |
 | `out/` | Outputs of every script (git-ignored) |
 
@@ -42,11 +43,11 @@ Note 2: `make install` alone doesn't install python-multipart, which the service
 
 ### 2. This repository
 
-Install the shared `scripts` package into obi-one's virtualenv, in editable mode, so the scripts in every folder can import it:
+Install this repository's `obi_one_scripts` package into obi-one's virtualenv, in editable mode, so every script can import it:
 ```
 uv pip install --python ../obi-one/.venv/bin/python -e .
 ```
-Repeat this whenever that virtualenv is recreated (e.g. after `make install` in obi-one, whose `uv sync` removes it). Run it from this repository's root: `uv` then reads `pyproject.toml`, which installs the package as a path entry. That matters because obi-one's venv already has a namespace package named `scripts` (stray files from `palettable` and `bluepyemodel`); installed any other way, it can shadow this one. `python3 bin/doctor.py` checks that `import scripts` resolves to this repo.
+Repeat this whenever that virtualenv is recreated (e.g. after `make install` in obi-one, whose `uv sync` removes it). `python3 bin/doctor.py` checks that `obi_one_scripts` is installed from this repo.
 
 ### 3. AWS access for the launch-system tunnel
 
@@ -101,7 +102,7 @@ Run everything from this repository's root, with obi-one's interpreter.
    It lasts about an hour. An `obi_auth` token does not work here: launch-system rejects it with `token_not_found`. `bin/doctor.py` shows which token is set and how long it has left.
 5. **Run a script:**
    ```
-   ../obi-one/.venv/bin/python tasks/circuit_extraction/run_circuit_extraction_cloud.py
+   ../obi-one/.venv/bin/python obi_one_scripts/tasks/circuit_extraction/run_circuit_extraction_cloud.py
    ```
 
 Scripts use the staging test virtual lab and project (`LAB_ID_STAGING_TEST`, `PROJECT_ID_STAGING_TEST` from obi-one) and write to `out/<task>/`. Task types and their launch definitions are in obi-one's [`app/mappings.py`](https://github.com/openbraininstitute/obi-one/blob/main/app/mappings.py).
@@ -113,7 +114,7 @@ The cloud worker installs obi-one from the task's `launch_scripts/.../dependenci
 ```
 bin/make_branch_pin.sh <feature-commit-sha>     # pushes tmp/e2e-<sha>; prints PIN_COMMIT=<sha>
 bin/serve_branch.sh start <PIN_COMMIT>          # serves ../obi-one on :8101; jobs run the pin commit
-../obi-one/.venv/bin/python tasks/circuit_simulation/run_circuit_simulation_nest_branch.py
+../obi-one/.venv/bin/python obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nest_branch.py
 bin/serve_branch.sh stop
 bin/cleanup_branch_pins.sh                      # list the pin branches; --yes <branch> deletes one
 ```
@@ -122,13 +123,13 @@ Check out the feature branch in `../obi-one` first, or point `OBI_ONE_DIR` at a 
 
 ## Simulation campaigns through the UI endpoint
 
-`campaigns/run_campaigns_via_ui.py` posts each campaign of a spec module to the service's `/generated/<config>-generate-grid` endpoint, as the UI does, launches every generated simulation, and downloads the configs and results to `out/campaigns/<tag>/`:
+`obi_one_scripts/campaigns/run_campaigns_via_ui.py` posts each campaign of a spec module to the service's `/generated/<config>-generate-grid` endpoint, as the UI does, launches every generated simulation, and downloads the configs and results to `out/campaigns/<tag>/`:
 
 ```
-../obi-one/.venv/bin/python campaigns/run_campaigns_via_ui.py --specs nest_campaigns \
+../obi-one/.venv/bin/python obi_one_scripts/campaigns/run_campaigns_via_ui.py --specs nest_campaigns \
   --circuit-id <uuid> --staged-circuit <circuit_config.json> --tag <name>
-../obi-one/.venv/bin/python campaigns/relaunch_failed_simulations.py out/campaigns/<name>
-../obi-one/.venv/bin/python campaigns/analyze_nest_campaign_results.py out/campaigns/<name> <circuit_config.json>
+../obi-one/.venv/bin/python obi_one_scripts/campaigns/relaunch_failed_simulations.py out/campaigns/<name>
+../obi-one/.venv/bin/python obi_one_scripts/campaigns/analyze_nest_campaign_results.py out/campaigns/<name> <circuit_config.json>
 ```
 
 ## Troubleshooting

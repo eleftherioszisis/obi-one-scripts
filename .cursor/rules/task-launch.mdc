@@ -7,11 +7,11 @@ alwaysApply: true
 
 Full guide: [AGENTS.md](../../AGENTS.md). Step-by-step: [.claude/skills/run-obi-task/SKILL.md](../../.claude/skills/run-obi-task/SKILL.md).
 
-0. Once per obi-one venv: `uv pip install --python ../obi-one/.venv/bin/python -e .` from the repo root (shared `scripts` package; redo after `make install` in obi-one).
+0. Once per obi-one venv: `uv pip install --python ../obi-one/.venv/bin/python -e .` from the repo root (the `obi_one_scripts` package; redo after `make install` in obi-one).
 1. `python3 bin/doctor.py` — what is missing.
 2. Platform token from a staging UI login, in a file: the user runs `umask 077; printf '%s' '<token>' > /tmp/obi_access_token`; pass `ACCESS_TOKEN_FILE=/tmp/obi_access_token`. Never use an `obi_auth` token for obi-one or launch-system calls (launch-system answers `token_not_found`).
 3. `bin/tunnel.sh start` — launch-system on https://127.0.0.1:4444, in the background with a keepalive.
 4. Service: released obi-one with `cd ../obi-one && make run-local` (:8100), or a branch with `bin/make_branch_pin.sh <feature-sha>` then `bin/serve_branch.sh start <PIN_COMMIT>` (:8101).
-5. Run with `../obi-one/.venv/bin/python tasks/<task>/run_<task>.py`, or `campaigns/run_campaigns_via_ui.py --specs <module>` to generate through the UI endpoint and launch.
-6. On a failed launch, read launch-system's reply after `Job submission failed!` in `/tmp/obi-one-scripts/service-<port>.log`; relaunch transient failures with `campaigns/relaunch_failed_simulations.py`.
+5. Run with `../obi-one/.venv/bin/python obi_one_scripts/tasks/<task>/run_<task>.py`, or `obi_one_scripts/campaigns/run_campaigns_via_ui.py --specs <module>` to generate through the UI endpoint and launch.
+6. On a failed launch, read launch-system's reply after `Job submission failed!` in `/tmp/obi-one-scripts/service-<port>.log`; relaunch transient failures with `obi_one_scripts/campaigns/relaunch_failed_simulations.py`.
 7. Clean up with `bin/serve_branch.sh stop`, `bin/tunnel.sh stop`, `bin/cleanup_branch_pins.sh`; never `pkill -f` a script name.
