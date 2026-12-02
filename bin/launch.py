@@ -9,7 +9,7 @@ submission and exits; follow it later with ``bin/job.py follow <job_id>``.
 
 ``--expect`` checks what the service resolves *task_type* to, e.g. ``circuit_simulation`` ->
 ``circuit_simulation_nest_machine``. The service is ``OBI_ONE_URL`` (default
-http://127.0.0.1:8101); the platform token is ``ACCESS_TOKEN`` or ``ACCESS_TOKEN_FILE``.
+http://127.0.0.1:8101); the platform token is ``ACCESS_TOKEN``, ``ACCESS_TOKEN_FILE`` or, by default, obi_auth (see platform_token).
 """
 
 import argparse

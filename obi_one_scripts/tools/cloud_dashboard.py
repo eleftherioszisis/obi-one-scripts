@@ -11,6 +11,8 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from obi_one_scripts.scripts.platform_token import PlatformTokenError, access_token
+
 
 ROOT = Path(__file__).resolve().parents[2]
 TASKS = ROOT / "obi_one_scripts/tasks"
@@ -77,18 +79,27 @@ class TaskStore:
 STORE = TaskStore()
 
 
+def _token_available() -> bool:
+    try:
+        access_token()
+    except PlatformTokenError:
+        return False
+    return True
+
+
 def _run_script(run: TaskRun):
     env = os.environ.copy()
-    access_token = env.get("ACCESS_TOKEN") or env.get("ACCESS_TOKEN_FILE")
-    if not access_token:
+    try:
+        access_token()
+    except PlatformTokenError as error:
         STORE.update_run(
             run.run_id,
             status="failed",
             started_at=time.time(),
             ended_at=time.time(),
             return_code=1,
-            error="Missing ACCESS_TOKEN (or ACCESS_TOKEN_FILE)",
-            log="ERROR: Missing ACCESS_TOKEN (or ACCESS_TOKEN_FILE)\n",
+            error=str(error),
+            log=f"ERROR: {error}\n",
         )
         return
 
@@ -247,7 +258,7 @@ async function loadMeta() {
   const warn = document.getElementById("tokenWarn");
   if (!meta.access_token_present) {
     warn.style.display = "block";
-    warn.textContent = "No platform token: set ACCESS_TOKEN or ACCESS_TOKEN_FILE before starting the dashboard, or runs will fail.";
+    warn.textContent = "No platform token: obi_auth could not get one, and ACCESS_TOKEN / ACCESS_TOKEN_FILE are not set. Runs will fail.";
   } else {
     warn.style.display = "none";
   }
@@ -334,7 +345,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/meta":
             self._send_json(
-                {"access_token_present": bool(os.environ.get("ACCESS_TOKEN") or os.environ.get("ACCESS_TOKEN_FILE"))}
+                {"access_token_present": _token_available()}
             )
             return
         if self.path == "/api/runs":
@@ -370,7 +381,7 @@ def main():
     port = int(os.environ.get("DASHBOARD_PORT", "8088"))
     server = ThreadingHTTPServer((host, port), DashboardHandler)
     print(f"Dashboard: http://{host}:{port}")
-    print("Requires ACCESS_TOKEN in environment for successful task execution.")
+    print("The platform token comes from ACCESS_TOKEN, ACCESS_TOKEN_FILE or obi_auth (see platform_token).")
     server.serve_forever()
 
 

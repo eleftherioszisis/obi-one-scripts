@@ -8,7 +8,7 @@ alwaysApply: true
 Full guide: [AGENTS.md](../../AGENTS.md). Step-by-step: [.claude/skills/run-obi-task/SKILL.md](../../.claude/skills/run-obi-task/SKILL.md). Run everything from the repository root.
 
 1. `make install`, then `make doctor`: it reports what is missing.
-2. Platform token from a staging UI login. Ask the user to write it to a file in their own terminal, never in the chat: `read -rs T && umask 077 && printf '%s' "$T" > /tmp/obi_access_token && unset T`. Then pass `ACCESS_TOKEN_FILE=/tmp/obi_access_token`. Never use an `obi_auth` token for obi-one or launch-system calls (launch-system answers `token_not_found`).
+2. `make login`: the platform token comes from obi_auth in auth-manager mode, refreshed automatically; don't ask the user for one. Only cluster jobs need a staging UI token: the user writes it to a file in their own terminal (`read -rs T && umask 077 && printf '%s' "$T" > /tmp/obi_access_token && unset T`), and you pass `ACCESS_TOKEN_FILE=/tmp/obi_access_token`.
 3. `bin/tunnel.sh start`: launch-system on https://127.0.0.1:4444, in the background with a keepalive.
 4. A service (`OBI_ONE_URL`): a branch with `bin/make_branch_pin.sh <feature-sha>` (ask the user first: it pushes to the shared obi-one repo), then `bin/serve_branch.sh start <PIN_COMMIT>` (:8101). Or `make run-local` in obi-one (:8100). Deployed-staging scripts need none.
 5. Run `uv run obi_one_scripts/tasks/<task>/run_<task>.py`, `uv run bin/launch.py <task_type> <config_id>` for an existing config, or `uv run obi_one_scripts/campaigns/run_campaigns_via_ui.py --specs <module> --circuit-id <uuid> --stage --tag <name>`. Prefix with `PYTHONPATH=<feature checkout>` when the scripts need unreleased obi-one code.

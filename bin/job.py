@@ -5,7 +5,7 @@
     uv run bin/job.py follow <job_id> [--log PATH]  wait until it ends, save its logs (exit 0 if done)
 
 The service is ``OBI_ONE_URL`` (default http://127.0.0.1:8101); the platform token is
-``ACCESS_TOKEN`` or ``ACCESS_TOKEN_FILE``.
+``ACCESS_TOKEN``, ``ACCESS_TOKEN_FILE`` or, by default, obi_auth (see platform_token).
 """
 
 import argparse

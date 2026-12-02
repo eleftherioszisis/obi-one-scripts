@@ -14,15 +14,18 @@ make install
 make doctor
 ```
 
-`make doctor` lists what is missing, one line per check with the next command to run. Fix each FAIL as below, then run it again with the token until it prints "Ready to launch.".
+`make doctor` lists what is missing, one line per check with the next command to run. Fix each FAIL as below, then run it again until it prints "Ready to launch.".
 
 ## 2. Platform token
 
-obi-one and launch-system calls need the token of a staging UI login; an `obi_auth` token is rejected (`token_not_found`). Ask the user to write it to a file in their own terminal, so it never enters the conversation:
+```bash
+make login
+```
 
-> Please run this in your terminal, then paste the token from a staging UI login and press Enter: `read -rs T && umask 077 && printf '%s' "$T" > /tmp/obi_access_token && unset T`
+It gets a platform token through `obi_auth` (auth-manager mode) and prints its source and minutes left, never the token. Later commands get and refresh tokens the same way; you don't need to ask the user for one.
 
-Do not ask for it in the chat or through a `!` command. Pass `ACCESS_TOKEN_FILE=/tmp/obi_access_token` to every command. The token lasts about an hour: launch soon after receiving it. If a run logs `waiting for a valid platform token`, ask the user for a new one in the same file; the run carries on by itself.
+- If it needs a login, a browser flow runs on this machine; it completes by itself when the browser has a staging session. Without a browser, run `OBI_AUTH_MODE=daf make login` in the background and give the user the printed URL and code.
+- **Cluster jobs only** (they need an offline token that only a staging UI login stores): ask the user to write the UI token to a file in their own terminal, never in the chat or with `!`: `read -rs T && umask 077 && printf '%s' "$T" > /tmp/obi_access_token && unset T`. Then pass `ACCESS_TOKEN_FILE=/tmp/obi_access_token`; it lasts about an hour.
 
 ## 3. Tunnel
 
@@ -46,12 +49,12 @@ Pick the service the task needs (AGENTS.md, Services):
 
 ## 5. Launch
 
-- **A task script:** `ACCESS_TOKEN_FILE=/tmp/obi_access_token uv run obi_one_scripts/tasks/<task>/run_<task>.py`.
-- **An existing config:** `ACCESS_TOKEN_FILE=/tmp/obi_access_token uv run bin/launch.py <task_type> <config_id> [--expect <task_type>]`.
+- **A task script:** `uv run obi_one_scripts/tasks/<task>/run_<task>.py`.
+- **An existing config:** `uv run bin/launch.py <task_type> <config_id> [--expect <task_type>]`.
 - **Simulation campaigns as the UI generates them:** write or reuse a spec module in `obi_one_scripts/campaigns/` (`nest_campaigns.py` is the example). The staging NEST circuits `a4c9abd2-ecb0-4695-bae0-03721bb2b24a` (1 neuron) and `9f13514f-13ff-4b96-8851-c8ebfd37a94f` (8 neurons) work with it. Then:
 
   ```bash
-  ACCESS_TOKEN_FILE=/tmp/obi_access_token uv run obi_one_scripts/campaigns/run_campaigns_via_ui.py \
+  uv run obi_one_scripts/campaigns/run_campaigns_via_ui.py \
     --specs nest_campaigns --circuit-id <uuid> --stage --tag <name>
   ```
 
@@ -60,7 +63,7 @@ Long runs: start them in the background with their output in a log file, note th
 ## 6. When something fails
 
 - **Exit codes:** the campaign scripts, `bin/launch.py` and `bin/job.py` exit non-zero on failure. `summary.json` lists each simulation's job id and error.
-- **Launch `500 Failed to submit task job`:** the error includes launch-system's reply from the service log. `token_not_found` means the wrong or a stale token: go back to step 2.
+- **Launch `500 Failed to submit task job`:** the error includes launch-system's reply from the service log. `token_not_found` means no token is stored for the session: unset ACCESS_TOKEN / ACCESS_TOKEN_FILE so `obi_auth` provides one, or for a cluster job use a UI token (step 2).
 - **`Gave up following job` (tunnel or service dropped):** the job may still be running. Restore the tunnel or service, then run `relaunch_failed_simulations.py out/campaigns/<tag>` (campaigns) or `uv run bin/job.py follow <job id>`. Never launch it again by hand.
 - **Job `error`:** `uv run bin/job.py logs <job id> --stderr --tail 80`. An entitycore `502 Bad Gateway` is transient: relaunch it.
 - **`404` from a `/generated/...` endpoint:** the service lacks that config, usually because the checkout is on another branch. `make doctor` shows what is served.
@@ -77,7 +80,7 @@ Download the results and compare them with the config (reports, neurons, frames,
 bin/serve_branch.sh stop
 bin/tunnel.sh stop               # unless the user wants it kept
 bin/cleanup_branch_pins.sh       # list pin branches; delete only with the user's agreement: --yes <branch>...
-rm -f /tmp/obi_access_token
+rm -f /tmp/obi_access_token      # if one was used
 ```
 
 Stop processes only through these commands; never `pkill -f` a script name (it matches your own shell).

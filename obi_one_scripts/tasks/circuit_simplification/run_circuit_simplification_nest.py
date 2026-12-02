@@ -229,7 +229,7 @@ if __name__ == "__main__":
         db_deployment="staging",
         domains=DOMAINS,
     )
-    # entitycore calls with the platform token too (ACCESS_TOKEN or ACCESS_TOKEN_FILE)
+    # entitycore calls with the platform token too (see platform_token)
     manager._token_manager = TokenFromFunction(access_token)
 
     summary: dict = {

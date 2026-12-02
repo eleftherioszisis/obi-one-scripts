@@ -209,7 +209,7 @@ if __name__ == "__main__":
     )
     # Prefer the platform bearer for entitycore / launch-system when browser
     # obi_auth login is unavailable in this session.
-    # entitycore calls with the platform token too (ACCESS_TOKEN or ACCESS_TOKEN_FILE)
+    # entitycore calls with the platform token too (see platform_token)
     manager._token_manager = TokenFromFunction(access_token)
 
     summary: dict = {"algorithm": ALGORITHM}

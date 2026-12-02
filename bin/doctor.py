@@ -25,7 +25,14 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from obi_one_scripts.scripts.platform_token import PlatformTokenError, access_token, claims, minutes_left  # noqa: E402
+from obi_one_scripts.scripts.platform_token import (  # noqa: E402
+    OBI_AUTH_SOURCE,
+    PlatformTokenError,
+    access_token,
+    claims,
+    minutes_left,
+    token_source,
+)
 
 OBI_ONE_DIR = Path(os.environ.get("OBI_ONE_DIR", REPO.parent / "obi-one")).resolve()
 OBI_ONE_PYTHON = Path(os.environ.get("OBI_ONE_PYTHON", OBI_ONE_DIR / ".venv/bin/python"))
@@ -187,14 +194,20 @@ def check_aws() -> None:
 
 
 def check_platform_token() -> None:
+    source = token_source()
     try:
         token = access_token(min_minutes=0)
     except PlatformTokenError as error:
         report("FAIL", "platform token", str(error))
         return
     left = minutes_left(token)
-    detail = f"client {claims(token).get('azp')}, {left:.0f} min left"
-    report("WARN" if left < 15 else "OK", "platform token", detail + (" - refresh it before a long run" if left < 15 else ""))
+    detail = f"from {source}, client {claims(token).get('azp')}, {left:.0f} min left"
+    if source == OBI_AUTH_SOURCE:
+        report("OK", "platform token", detail + " (refreshed automatically; single-node jobs only, cluster jobs need a UI token)")
+    elif left < 15:
+        report("WARN", "platform token", detail + " - refresh it before a long run")
+    else:
+        report("OK", "platform token", detail)
 
 
 def check_obi_auth() -> None:

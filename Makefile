@@ -1,4 +1,4 @@
-.PHONY: help install install-emodel compile-deps upgrade-deps doctor lint format clean
+.PHONY: help install install-emodel compile-deps upgrade-deps login doctor lint format clean
 
 help:  ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -14,6 +14,9 @@ compile-deps:  ## Create or update the lock file, without upgrading the dependen
 
 upgrade-deps:  ## Update the lock file to the latest versions of the dependencies
 	uv lock --upgrade
+
+login:  ## Get a platform token through obi_auth (browser login if needed; OBI_AUTH_MODE=daf for a device-code URL)
+	uv run python -m obi_one_scripts.scripts.platform_token
 
 doctor:  ## Check everything a cloud launch needs (OBI_ONE_URL=... to check another service)
 	uv run bin/doctor.py

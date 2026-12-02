@@ -18,7 +18,7 @@
 4. The result assets are downloaded and checked with libsonata.
 
 Point OBI_ONE_URL at the branch service (default http://127.0.0.1:8101, see
-bin/serve_branch.sh). obi-one calls need the platform token: ACCESS_TOKEN or ACCESS_TOKEN_FILE.
+bin/serve_branch.sh). The platform token comes from ACCESS_TOKEN, ACCESS_TOKEN_FILE or obi_auth (platform_token).
 
 Usage::
 

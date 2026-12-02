@@ -24,7 +24,7 @@ Requires [uv](https://docs.astral.sh/uv/). Clone the repository, then:
 ```
 make install
 ```
-This creates `.venv` with the dependencies pinned in `uv.lock`, including obi-one from PyPI. Scripts then run with `uv run <script>.py`. `make install-emodel` also installs obi-one's `emodel` extra, which only `run_emodel_optimization.py` needs. `make help` lists the other targets (`compile-deps`, `upgrade-deps`, `doctor`, `lint`, `format`, `clean`).
+This creates `.venv` with the dependencies pinned in `uv.lock`, including obi-one from PyPI. Scripts then run with `uv run <script>.py`. `make install-emodel` also installs obi-one's `emodel` extra, which only `run_emodel_optimization.py` needs. `make help` lists the other targets (`compile-deps`, `upgrade-deps`, `login`, `doctor`, `lint`, `format`, `clean`).
 
 ### 2. obi-one (only to run a local obi-one service)
 
@@ -96,12 +96,12 @@ Run the commands from this repository.
    | deployed staging, nothing to start | `https://staging.cell-a.openbraininstitute.org/api/obi-one` | its release |
 
    Scripts whose `RemoteTaskManager` has `obi_one_deployment="staging"` use the deployed one. `make doctor` checks `OBI_ONE_URL`, else the first of :8101 and :8100 that answers.
-4. **Platform token.** Copy it from a staging UI login into a file only you can read (it lasts about an hour):
+4. **Platform token.** Nothing to do for single-node jobs (all the task scripts here): the scripts get one through `obi_auth`, which exchanges your Keycloak login at auth-manager and refreshes it as it expires. `make login` gets one up front (a browser login the first time, which completes by itself when the browser has a staging session; `OBI_AUTH_MODE=daf` for a device-code URL instead). Cluster jobs need the token of a staging UI login, in a file only you can read (it lasts about an hour):
    ```
    read -rs T && umask 077 && printf '%s' "$T" > /tmp/obi_access_token && unset T
    export ACCESS_TOKEN_FILE=/tmp/obi_access_token     # or: export ACCESS_TOKEN='<token>'
    ```
-   An `obi_auth` token does not work here: launch-system rejects it with `token_not_found`. `make doctor` shows which token is set and how long it has left. The file is read on every request, so a token can be replaced while a run is waiting on a job.
+   `make doctor` shows where the token comes from and how long it has left.
 5. **Run a script:**
    ```
    uv run obi_one_scripts/tasks/circuit_extraction/run_circuit_extraction_cloud.py

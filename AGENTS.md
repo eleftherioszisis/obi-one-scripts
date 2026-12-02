@@ -32,14 +32,19 @@ Run scripts with `uv run <script>.py`. The scripts import the obi-one release pi
 
 There are two tokens; mixing them up is the most common failure.
 
-- **Platform token**, for every obi-one and launch-system call (estimate, launch, job status). It comes from a staging UI login. launch-system looks up a token stored for that login session, so any other token is rejected with `404 token_not_found`, which obi-one reports only as `500 Failed to submit task job`. It lasts about an hour.
-- **`obi_auth` token**, for entitycore (`entitysdk.Client`), via `obi_auth.get_token(environment="staging")`. It refreshes itself. Never use it for obi-one or launch-system calls; `platform_token.access_token()` refuses it.
+- **Platform token**, for every obi-one and launch-system call (estimate, launch, job status). When a job is submitted, launch-system asks auth-manager for a token stored for the caller's login session: single-node jobs need a stored refresh token, cluster jobs a stored offline token. A token without one is rejected with `404 token_not_found`, which obi-one reports only as `500 Failed to submit task job`.
+- **`obi_auth` token**, for entitycore (`entitysdk.Client`), via `obi_auth.get_token(environment="staging")`. It refreshes itself. On its own it is not a platform token: `platform_token.access_token()` refuses it.
 
-Getting the platform token from the user: ask them to write it to a file **in their own terminal**, not in the chat and not with a `!` command (both put the token into the conversation):
+**You normally don't need to ask the user for a token.** With neither `ACCESS_TOKEN` nor `ACCESS_TOKEN_FILE` set, `platform_token.access_token()` gets one from `obi_auth` in auth-manager mode (`get_token(token_provider="auth_manager")`). That exchanges a Keycloak login at auth-manager for a persistent token id (auth-manager stores the session's refresh token) and mints access tokens from it, refreshing them as they expire; launch-system accepts them for single-node jobs. Run `make login` once at the start: it prints the token's source and minutes left, never the token.
 
-> Please run this in your terminal, then paste the token from a staging UI login and press Enter: `read -rs T && umask 077 && printf '%s' "$T" > /tmp/obi_access_token && unset T`
+- The first time, and when the stored session ends, `obi_auth` needs a Keycloak login: a browser flow on this machine, which completes by itself when the browser has a staging session. On a machine without a browser, run `OBI_AUTH_MODE=daf make login` in the background and give the user the URL and code it prints.
+- **Cluster jobs** (e.g. neurodamus on a cluster) need an offline token, which only a staging UI login stores. For those, ask the user to write the UI token to a file **in their own terminal**, not in the chat and not with a `!` command (both put the token into the conversation):
 
-Then pass `ACCESS_TOKEN_FILE=/tmp/obi_access_token` to every command (your shell calls don't share environment variables). The file is read again on every request: when it expires during a run, `obi_launch` keeps waiting (it logs `waiting for a valid platform token` every few minutes) and carries on once the user writes a new token to the same file. Never print, commit or summarize a token; delete the file when done.
+  > Please run this in your terminal, then paste the token from a staging UI login and press Enter: `read -rs T && umask 077 && printf '%s' "$T" > /tmp/obi_access_token && unset T`
+
+  Then pass `ACCESS_TOKEN_FILE=/tmp/obi_access_token` (your shell calls don't share environment variables). It lasts about an hour. The file is read again on every request: when it expires during a run, `obi_launch` keeps waiting (it logs `waiting for a valid platform token`) and carries on once the user writes a new token to the same file.
+
+Never print, commit or summarize a token; delete a token file when done.
 
 ## Services
 
@@ -61,8 +66,9 @@ Agents have no terminals: the tunnel and the service run in the background, star
 make doctor                                   # what is missing?
 bin/tunnel.sh start                           # launch-system on https://127.0.0.1:4444 (up to 60 s)
 # a service: see Services, e.g. bin/serve_branch.sh start <PIN_COMMIT> (up to 180 s)
-ACCESS_TOKEN_FILE=/tmp/obi_access_token make doctor   # expect "Ready to launch."
-ACCESS_TOKEN_FILE=/tmp/obi_access_token uv run obi_one_scripts/tasks/<task>/run_<task>.py
+make login                                    # platform token through obi_auth (see Tokens)
+make doctor                                   # expect "Ready to launch."
+uv run obi_one_scripts/tasks/<task>/run_<task>.py
 ```
 
 If `bin/tunnel.sh start` says the AWS SSO session expired, ask the user to run `aws sso login --profile BastionUserAccess-staging` (it needs a browser), then retry.
@@ -70,10 +76,10 @@ If `bin/tunnel.sh start` says the AWS SSO session expired, ask the user to run `
 To launch a config that already exists (e.g. one a previous run registered), or to look at a job:
 
 ```bash
-ACCESS_TOKEN_FILE=/tmp/obi_access_token uv run bin/launch.py circuit_simulation <simulation id> --expect circuit_simulation_nest_machine
-ACCESS_TOKEN_FILE=/tmp/obi_access_token uv run bin/job.py status <job id>     # exit 0 done, 2 still running, 1 failed
-ACCESS_TOKEN_FILE=/tmp/obi_access_token uv run bin/job.py logs <job id> --stderr --tail 80
-ACCESS_TOKEN_FILE=/tmp/obi_access_token uv run bin/job.py follow <job id>
+uv run bin/launch.py circuit_simulation <simulation id> --expect circuit_simulation_nest_machine
+uv run bin/job.py status <job id>     # exit 0 done, 2 still running, 1 failed
+uv run bin/job.py logs <job id> --stderr --tail 80
+uv run bin/job.py follow <job id>
 ```
 
 ## Testing an obi-one branch in the cloud
@@ -93,13 +99,13 @@ To test what the UI does, post the ScanConfig as JSON to its `/generated/<name>-
 `obi_one_scripts/campaigns/run_campaigns_via_ui.py` does all of it for a spec module that defines `build(circuit_id, staged_circuit) -> dict[str, obi_one_scripts.scripts.obi_launch.CampaignSpec]` (`--specs` takes a module of `obi_one_scripts.campaigns` by name, e.g. `nest_campaigns`, or a dotted module path):
 
 ```bash
-ACCESS_TOKEN_FILE=/tmp/obi_access_token uv run obi_one_scripts/campaigns/run_campaigns_via_ui.py \
+uv run obi_one_scripts/campaigns/run_campaigns_via_ui.py \
   --specs nest_campaigns --circuit-id <uuid> --stage --tag 1n [--campaigns step_sweep grid] [--generate-only]
-ACCESS_TOKEN_FILE=/tmp/obi_access_token uv run obi_one_scripts/campaigns/relaunch_failed_simulations.py out/campaigns/1n
+uv run obi_one_scripts/campaigns/relaunch_failed_simulations.py out/campaigns/1n
 uv run obi_one_scripts/campaigns/analyze_nest_campaign_results.py out/campaigns/1n
 ```
 
-- **The circuit.** `--stage` downloads it into `out/campaigns/<tag>/circuit/` (reused on later runs); `--staged-circuit <circuit_config.json>` uses one you already have. `nest_campaigns` needs a NEST circuit (a `nest_point` population; `target_simulator=NEST`) with virtual projection populations. Two exist on staging, in the staging test project: `a4c9abd2-ecb0-4695-bae0-03721bb2b24a` (1 point neuron, VPM/POm/external projections) and `9f13514f-13ff-4b96-8851-c8ebfd37a94f` (8 point neurons with recurrent synapses). To make another, simplify a NEURON circuit with a NEST algorithm through a service: `CIRCUIT_ID=<neuron circuit> ACCESS_TOKEN_FILE=… uv run obi_one_scripts/tasks/circuit_simplification/run_circuit_simplification_nest.py`; the new circuit is under `simplified_circuits` in `out/circuit_simplification_nest/cloud/post_launch_summary.json`.
+- **The circuit.** `--stage` downloads it into `out/campaigns/<tag>/circuit/` (reused on later runs); `--staged-circuit <circuit_config.json>` uses one you already have. `nest_campaigns` needs a NEST circuit (a `nest_point` population; `target_simulator=NEST`) with virtual projection populations. Two exist on staging, in the staging test project: `a4c9abd2-ecb0-4695-bae0-03721bb2b24a` (1 point neuron, VPM/POm/external projections) and `9f13514f-13ff-4b96-8851-c8ebfd37a94f` (8 point neurons with recurrent synapses). To make another, simplify a NEURON circuit with a NEST algorithm through a service: `OBI_ONE_URL=<service> CIRCUIT_ID=<neuron circuit> uv run obi_one_scripts/tasks/circuit_simplification/run_circuit_simplification_nest.py`; the new circuit is under `simplified_circuits` in `out/circuit_simplification_nest/cloud/post_launch_summary.json`.
 - **Progress and results.** `out/campaigns/<tag>/summary.json` is rewritten after every submission and every finished job. Each campaign ends with an `ok=True|False` line, failures are listed under it, and the last line is `Summary: <path>`. The script exits 1 unless every campaign is ok; a refusal campaign is ok when the endpoint answered 400/422.
 - **Interrupted or failed runs.** Run `relaunch_failed_simulations.py <out>/<tag>`, never the driver again: the driver regenerates (new entities), while the relaunch helper follows jobs that are still running or finished, downloads missing results, and launches only what never ran or ended in error.
 - **Checks.** `analyze_nest_campaign_results.py` compares the downloaded reports with what each config asks for, reruns each config locally and compares, and checks current-clamp-only runs against an independent PyNEST reference. It exits 1 if any simulation has issues. The local rerun uses the obi-one the scripts import: when the cloud ran branch code, prefix it with the same `PYTHONPATH`.
@@ -167,9 +173,9 @@ A job ending `done` is not a check. Download the result (`obi_launch.download_re
 | Symptom | Likely cause | What to do |
 |---------|--------------|------------|
 | `500 Failed to submit task job` on launch | launch-system refused the job; obi-one hides why | The error includes launch-system's reply from the service log (`$OBI_SCRIPTS_STATE/service-<port>.log`, after `Job submission failed!`); for `make run-local` it is in that terminal's output |
-| … whose reply is `404 token_not_found` | Not a platform token (e.g. `obi_auth`), or its login session is gone | A fresh token from a staging UI login (see Tokens) |
-| `401` on `/declared/task/...` | Platform token missing, expired or truncated | Same; `make doctor` shows the minutes left |
-| `waiting for a valid platform token` while following | The token expired during the run | Ask the user for a new token in the same file; following resumes by itself |
+| … whose reply is `404 token_not_found` | No token stored for the session: a plain Keycloak token, or a cluster job without a UI token | Unset ACCESS_TOKEN / ACCESS_TOKEN_FILE so obi_auth provides one; for cluster jobs, a staging UI token (see Tokens) |
+| `401` on `/declared/task/...` | Platform token missing, expired or truncated | `make login`; `make doctor` shows the token's source and minutes left |
+| `waiting for a valid platform token` while following | A token from ACCESS_TOKEN_FILE expired, or obi_auth needs a login | A new token in the same file, or `make login`; following resumes by itself |
 | `Gave up following job …` / `JobFollowError` | Status requests kept failing (tunnel, service); the job may still run | `bin/tunnel.sh start` or restart the service, then `relaunch_failed_simulations.py` (campaigns) or `bin/job.py follow <job id>` |
 | `Connection refused` to `127.0.0.1:4444` | Tunnel down (SSM closes idle sessions after ~20 min) | `bin/tunnel.sh start` (it keeps the tunnel alive from then on) |
 | `404` from `/generated/<config>-generate-grid` | The service doesn't have that config (checkout on another branch, or an older release) | Serve the feature checkout; `make doctor` shows what the service serves |
@@ -182,7 +188,7 @@ Read the service log and the job log before calling the cluster broken.
 
 ## Agent checklist
 
-- [ ] `ACCESS_TOKEN_FILE=… make doctor` reports "Ready to launch." (with the service the scripts will use)
+- [ ] `make login` and `make doctor` report OK / "Ready to launch." (with the service the scripts will use)
 - [ ] Branch tests: the user agreed to the pin push; the service runs the pin commit (`bin/serve_branch.sh status`) from the feature checkout
 - [ ] Configs generated through the UI endpoint when testing what the UI does
 - [ ] Final status checked (exit codes, `ok=` lines), results downloaded and compared with the config
@@ -192,8 +198,8 @@ Read the service log and the job log before calling the cluster broken.
 
 ## What not to do
 
-- Do not ask for the token in the chat or through a `!` command; do not commit or print it.
-- Do not use an `obi_auth` token for obi-one or launch-system calls.
+- Do not ask for a token in the chat or through a `!` command (use `make login`, or the user's own terminal); do not commit or print it.
+- Do not pass a plain `obi_auth` Keycloak token as ACCESS_TOKEN; leave it unset and let `platform_token` use auth-manager.
 - Do not push a pin branch without the user's agreement, nor push the dependency pin to a feature branch.
 - Do not delete pin branches without the user's agreement and explicit names.
 - Do not rerun the campaign driver to retry launches; use the relaunch helper.

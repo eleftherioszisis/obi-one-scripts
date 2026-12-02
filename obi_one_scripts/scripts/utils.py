@@ -2,7 +2,7 @@
 
 The obi-one service of a ``"local"`` deployment is ``OBI_ONE_URL`` (default
 http://127.0.0.1:8100, ``make run-local``; ``bin/serve_branch.sh`` serves on 8101). obi-one
-calls read the platform token again on every request (``ACCESS_TOKEN`` or ``ACCESS_TOKEN_FILE``,
+calls read the platform token again on every request (``ACCESS_TOKEN``, ``ACCESS_TOKEN_FILE`` or obi_auth,
 see ``platform_token``), so a long run survives a token being replaced.
 """
 
