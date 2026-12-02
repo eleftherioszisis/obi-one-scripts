@@ -1,4 +1,3 @@
-import os
 from uuid import UUID
 import json
 import shutil
@@ -7,6 +6,7 @@ from time import sleep
 from functools import partial
 from datetime import datetime, UTC
 from obi_auth import get_token
+from platform_token import access_token
 from pydantic import BaseModel
 
 import httpx
@@ -67,8 +67,8 @@ class RemoteTaskManager:
         self._project_id = data["project_id"]
 
         # from the platform, needed for auth-manager dependent services
-        # like launch_system / obi_one
-        self._token = token if token else os.environ["ACCESS_TOKEN"]
+        # like launch_system / obi_one (ACCESS_TOKEN or ACCESS_TOKEN_FILE, see platform_token)
+        self._token = token if token else access_token()
 
         # from obi_auth, for long lasting operations as it refreshes the token
         self._token_manager = TokenFromFunction(
@@ -353,7 +353,7 @@ def run_cloud_task(
     task_type, config_id, subdomain, environment, check_mode="launch-system"
 ):
 
-    token = os.environ["ACCESS_TOKEN"]
+    token = access_token()
 
     data = get_vlab_proj(subdomain, "staging")
     vlab_id = data["virtual_lab_id"]

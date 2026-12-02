@@ -16,7 +16,7 @@
 4. The result assets are downloaded and checked with libsonata.
 
 Point OBI_ONE_URL at the branch service (default http://127.0.0.1:8101, see
-serve_obi_one_branch.py). ACCESS_TOKEN is used when set, else an ``obi_auth`` staging token.
+bin/serve_branch.sh). obi-one calls need the platform token: ACCESS_TOKEN or ACCESS_TOKEN_FILE.
 
 Usage::
 
@@ -30,24 +30,18 @@ import json
 import logging
 import os
 import shutil
-import time
 from datetime import UTC, datetime
-from functools import partial
 from pathlib import Path
 from uuid import UUID
 
 import entitysdk
 import h5py
-import httpx
 import libsonata
 import numpy as np
 from entitysdk import models
 from entitysdk.staging.circuit import stage_circuit
-from entitysdk.token_manager import TokenFromFunction
 from entitysdk.types import AssetLabel, ContentType
-from obi_auth import get_token
 
-from obi_one import LAB_ID_STAGING_TEST, PROJECT_ID_STAGING_TEST
 from obi_one.core.info import Info
 from obi_one.core.scan_generation import GridScanGenerationTask
 from obi_one.scientific.from_id.circuit_from_id import CircuitFromID
@@ -59,9 +53,11 @@ from obi_one.scientific.tasks.circuit_simplification.config import (
 )
 from obi_one.types import TaskType
 
+import obi_launch
+
 L = logging.getLogger("nest_e2e")
 
-OBI_ONE_URL = os.environ.get("OBI_ONE_URL", "http://127.0.0.1:8101")
+OBI_ONE_URL = obi_launch.OBI_ONE_URL
 OUTPUT_DIR = Path(__file__).parent / "out/circuit_simulation_nest_branch/cloud"
 
 # Same staging circuit as run_circuit_simplification_nest_e2e.py
@@ -79,27 +75,15 @@ REPORT_NAME = "SomaVoltageRecording"
 CLAMP_NAME = "CurrentClamp"
 SIMULATED_NODE_SET = "AllSimulatedNeurons"
 INPUT_SPIKES_FILENAME = "input_spikes.h5"
-POLL_SECONDS = 15
-TERMINAL_JOB_STATES = {"done", "error", "failed", "cancelled", "timeout", "completed"}
 
 
 def get_db_client() -> entitysdk.Client:
-    return entitysdk.Client(
-        environment="staging",
-        project_context=entitysdk.ProjectContext(
-            virtual_lab_id=LAB_ID_STAGING_TEST, project_id=PROJECT_ID_STAGING_TEST
-        ),
-        token_manager=TokenFromFunction(partial(get_token, environment="staging")),
-    )
+    return obi_launch.get_db_client()
 
 
 def obi_one_headers() -> dict:
-    token = os.environ.get("ACCESS_TOKEN") or get_token(environment="staging")
-    return {
-        "Authorization": f"Bearer {token}",
-        "virtual-lab-id": str(LAB_ID_STAGING_TEST),
-        "project-id": str(PROJECT_ID_STAGING_TEST),
-    }
+    """Headers for the branch service; the platform token only (see platform_token)."""
+    return obi_launch.obi_one_headers()
 
 
 def launch_and_wait(
@@ -109,59 +93,13 @@ def launch_and_wait(
     *,
     expected_task_type: TaskType | None = None,
 ) -> dict:
-    """Estimate and submit through the branch service, poll quietly, save the full job logs.
-
-    The service may map *task_type* to another one (``circuit_simulation`` is mapped from the
-    simulation's ``target_simulator``); both the estimate and the launch must resolve to
-    *expected_task_type*, which defaults to *task_type*.
-    """
-    expected_task_type = expected_task_type or task_type
-    payload = {"task_type": str(task_type), "config_id": str(config_id)}
-    with httpx.Client(base_url=OBI_ONE_URL, headers=obi_one_headers(), timeout=120) as http:
-        response = http.post("/declared/task/estimate", json=payload, timeout=300)
-        if response.is_error:
-            raise RuntimeError(f"Estimate failed {response.status_code}: {response.text}")
-        estimate = response.json()
-        L.info("Estimate for %s: %s", task_type, estimate)
-        if estimate["task_type"] != expected_task_type:
-            raise RuntimeError(f"Estimate resolved {task_type} to {estimate['task_type']}")
-
-        response = http.post("/declared/task/launch", json=payload, timeout=300)
-        if response.is_error:
-            raise RuntimeError(f"Launch failed {response.status_code}: {response.text}")
-        submitted = response.json()
-        L.info("Submitted %s: %s", task_type, submitted)
-        if submitted["task_type"] != expected_task_type:
-            raise RuntimeError(f"Launch resolved {task_type} to {submitted['task_type']}")
-        job_id = submitted["job_id"]
-        status = None
-        while True:
-            http.headers.update(obi_one_headers())
-            job = http.get(f"/declared/task/{job_id}").json()
-            if job.get("status") != status:
-                status = job.get("status")
-                L.info("Job %s status: %s", job_id, status)
-            if status in TERMINAL_JOB_STATES or status not in {"created", "pending", "running"}:
-                break
-            time.sleep(POLL_SECONDS)
-
-    lines = []
-    for entry in (job.get("logs") or {}).get("stream", []):
-        kind = entry.get("message_type")
-        lines.append(f"[{kind}] {entry.get(kind) or entry}")
-    (OUTPUT_DIR / f"{log_name}.log").write_text("\n".join(lines))
-    L.info("Job logs: %s", OUTPUT_DIR / f"{log_name}.log")
-    if status != "done":
-        print("\n".join(lines[-80:]))
-        raise RuntimeError(f"{task_type} job {job_id} ended with status {status!r}")
-    return {
-        "requested_task_type": str(task_type),
-        "launched_task_type": submitted["task_type"],
-        "estimate": estimate,
-        "job_id": job_id,
-        "activity_id": submitted.get("activity_id"),
-        "status": status,
-    }
+    """``obi_launch.launch_and_wait``, saving the job logs to ``OUTPUT_DIR/<log_name>.log``."""
+    return obi_launch.launch_and_wait(
+        task_type,
+        config_id,
+        OUTPUT_DIR / f"{log_name}.log",
+        expected_task_type=expected_task_type,
+    )
 
 
 def simplify(db_client: entitysdk.Client, summary: dict) -> UUID:
@@ -369,24 +307,8 @@ def check_results(db_client: entitysdk.Client, activity_id: UUID, summary: dict)
     summary["result_checks"] = checks
 
 
-def entity_row(entity) -> dict:
-    row = {"type": type(entity).__name__, "id": str(entity.id), "name": getattr(entity, "name", None)}
-    for attr in ("target_simulator", "number_neurons", "number_synapses", "entity_id"):
-        if (value := getattr(entity, attr, None)) is not None:
-            row[attr] = str(value)
-    if assets := getattr(entity, "assets", None):
-        row["assets"] = sorted(f"{a.label}:{a.path}:{a.content_type}" for a in assets)
-    return row
-
-
-def activity_row(activity) -> dict:
-    return {
-        "type": type(activity).__name__,
-        "id": str(activity.id),
-        "status": str(getattr(activity, "status", None)),
-        "used": [f"{type(u).__name__}:{u.id}" for u in activity.used or []],
-        "generated": [f"{type(g).__name__}:{g.id}" for g in activity.generated or []],
-    }
+entity_row = obi_launch.entity_row
+activity_row = obi_launch.activity_row
 
 
 def main() -> None:

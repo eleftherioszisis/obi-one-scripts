@@ -58,60 +58,22 @@ sso_registration_scopes = sso:account:access
     - Installation instructions: [https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)  
     - Troubleshooting: [https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-troubleshooting.html](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-troubleshooting.html)  
   
-Create the tunnel (run the script):  
-  
-[https://github.com/eleftherioszisis/obi-one-scripts/blob/main/tunnel.sh](https://github.com/eleftherioszisis/obi-one-scripts/blob/main/tunnel.sh)  
-  
+Create the tunnel (in the background, with a keepalive; it renews an expired SSO session with `aws sso login` when run from a terminal):
+
 ```
-#!/bin/bash
-set -eux
-
-# Set the profile for the environment
-export AWS_PROFILE="BastionUserAccess-staging"
-
-LOCAL_SSH_PORT=2222
-
-aws sso login
-
-# Get the bastion instance ID
-INSTANCE_ID=$(aws ec2 describe-instances --filters "Name=tag:Name,Values=*Bastion*" "Name=instance-state-name,Values=running" --query 'Reservations[0].Instances[0].InstanceId' --output text)
-
-# Get your username from your AWS identity
-BASTION_USERNAME=$(aws sts get-caller-identity --query 'UserId' --output text | cut -d: -f2 | cut -d'@' -f1)
-
-# Start the SSM session
-echo "Connecting to instance $INSTANCE_ID as user $BASTION_USERNAME..."
-
-#aws ssm start-session \
-#  --target "$INSTANCE_ID" \
-#  --document-name AWS-StartPortForwardingSession \
-#  --parameters portNumber=22,localPortNumber=$LOCAL_SSH_PORT &
-
-aws ssm start-session \
-  --target "$INSTANCE_ID" \
-  --document-name AWS-StartPortForwardingSessionToRemoteHost \
-  --parameters '{"host":["staging.cell-a.openbraininstitute.org"],"portNumber":["443"],"localPortNumber":["4444"]}'
-
-# Wait for the tunnel to be ready
-until nc -z localhost $LOCAL_SSH_PORT 2>/dev/null; do sleep 1; done
-
-sleep 1
-
-# Use SSH to forward multiple ports at once
-#ssh obi-staging -N \
-#  -L 4444:staging.cell-a.openbraininstitute.org:443
+./tunnel.sh start      # also: ./tunnel.sh status, ./tunnel.sh stop
 ```
-  
-Check the tunnel is working properly, run (from another terminal):  
+
+It prints `Tunnel up: https://127.0.0.1:4444/api/launch-system/version` once launch-system answers. To check it by hand:
 ```
-$ curl -k "https://127.0.0.1:4444/api/launch-system/version"
+$ curl -k "https://127.0.0.1:4444/api/launch-system/version"
+{"app_name":"launch-system","app_version":"2026.10.10","commit_sha":"..."}
 ```
-```
-{"app_name":"launch-system","app_version":"2026.4.0","commit_sha":"af7f384653b72930899687e7ef9dd266286477d4"}
-```
-  
-  
-  
+
+`python3 doctor.py` checks the tunnel, the service and the tokens in one go. See [AGENTS.md](AGENTS.md) for testing an obi-one branch in the cloud (`bin/make_branch_pin.sh`, `bin/serve_branch.sh`).
+
+
+
 ### 3. Run the service  
   
 ```
