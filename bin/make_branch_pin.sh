@@ -9,8 +9,8 @@
 # `obi-one[<extras>] @ git+https://github.com/openbraininstitute/obi-one.git@<feature-sha>` in
 # the given files (default: every dependencies/*.txt), and pushes it to tmp/e2e-<short-sha>.
 # It never touches the feature branch. Prints PIN_COMMIT=<sha> and BRANCH=<name> on stdout;
-# pass PIN_COMMIT to bin/serve_branch.sh start. Remove the branch afterwards with
-# bin/cleanup_branch_pins.sh.
+# pass PIN_COMMIT to bin/serve_branch.sh start. Delete the branch when done testing with
+# bin/cleanup_branch_pins.sh --yes <BRANCH>.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
@@ -29,6 +29,7 @@ if existing="$(git -C "$OBI_ONE_DIR" ls-remote --heads origin "$branch" | cut -f
   if [ "$(git -C "$OBI_ONE_DIR" rev-parse "$existing^")" = "$feature" ] \
      && git -C "$OBI_ONE_DIR" log -1 --format=%s "$existing" | grep -q "^$PIN_SUBJECT_PREFIX"; then
     info "Reusing the existing pin $branch"
+    info "When done testing, delete it: bin/cleanup_branch_pins.sh --yes $branch"
     echo "PIN_COMMIT=$existing"; echo "BRANCH=$branch"
     exit 0
   fi
@@ -63,5 +64,6 @@ git push -q origin "$branch" 2>&1 | grep -v '^remote:' >&2 || true
 pin="$(git rev-parse HEAD)"
 [ "$(git ls-remote --heads origin "$branch" | cut -f1)" = "$pin" ] || die "push of $branch failed"
 info "Pushed $branch"
+info "When done testing, delete it: bin/cleanup_branch_pins.sh --yes $branch"
 echo "PIN_COMMIT=$pin"
 echo "BRANCH=$branch"

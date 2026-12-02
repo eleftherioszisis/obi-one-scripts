@@ -101,7 +101,7 @@ The worker clones obi-one at the `ref` the service submits (`tag:<release>` by d
    ```
 
    Add `PYTHONPATH=$B` to a task script too when its ScanConfig (or a block it uses) is new in the branch.
-5. When done: `bin/serve_branch.sh stop`, `bin/tunnel.sh stop`, then `bin/cleanup_branch_pins.sh` to list the pin branches. Delete only with the user's agreement and with explicit names: `bin/cleanup_branch_pins.sh --yes <branch>...` (it refuses `--yes` without names, and only ever deletes `tmp/e2e-*` branches whose tip is a pin commit).
+5. **When done testing, clean up**: `bin/serve_branch.sh stop`, `bin/tunnel.sh stop`, and delete the pin branches you created or reused for this test: `bin/cleanup_branch_pins.sh --yes <branch>...` (the `BRANCH=` that `make_branch_pin.sh` printed). Pins are throwaway: leave none behind on the shared repository, unless the user asked to keep one (e.g. to test the same commit again). Do not delete pin branches you did not create or reuse in this task; `bin/cleanup_branch_pins.sh` (no arguments) lists them, with their author, if you need to tell them apart. The script refuses `--yes` without names, only ever deletes `tmp/e2e-*` branches whose tip is a pin commit, and also removes the local copy of each.
 
 ## Simulation campaigns through the UI endpoint
 
@@ -206,7 +206,7 @@ Read the service log and the job log before calling the cluster broken.
 - [ ] Configs generated through the UI endpoint when testing what the UI does
 - [ ] Final status checked (exit codes, `ok=` lines), results downloaded and compared with the config
 - [ ] Full stderr shown for every failed job
-- [ ] Cleanup: service and tunnel stopped, pin branches listed for the user to decide, token file removed
+- [ ] Cleanup: service and tunnel stopped, the pin branches of this test deleted (unless the user asked to keep them), token file removed
 - [ ] No secrets in git, in logs you print, or in the conversation
 - [ ] Changes to the repo itself: `make lint` and `make test` pass
 
@@ -223,7 +223,7 @@ Scripts configure logging with `scripts.logs.setup_logging()`: INFO level, the H
 - Do not ask for a token in the chat or through a `!` command (use `make login`, or the user's own terminal); do not commit or print it.
 - Do not pass a plain `obi_auth` Keycloak token as ACCESS_TOKEN; leave it unset and let `platform_token` use auth-manager.
 - Do not push a pin branch without the user's agreement, nor push the dependency pin to a feature branch.
-- Do not delete pin branches without the user's agreement and explicit names.
+- Do not leave the pin branches of a finished test on the shared repository, nor delete pin branches you did not create or reuse.
 - Do not rerun the campaign driver to retry launches; use the relaunch helper.
 - Do not force-push or amend commits unless the user asks.
 - Do not kill processes by name; use the `stop` commands.
