@@ -42,11 +42,17 @@ start() {
   info "Jobs will run commit $sha, whose launch dependencies install:"
   info "$deps"
   grep -q 'git+' <<<"$deps" || info "WARNING: no dependency file of $sha installs obi-one from git; workers will run the released obi-one wheel. Use bin/make_branch_pin.sh to test branch code."
+  # The service runs the checkout's code; it should be the commit the pin was made from.
+  local head parent; head="$(git -C "$OBI_ONE_DIR" rev-parse HEAD)"
+  parent="$(git -C "$OBI_ONE_DIR" rev-parse "$sha^" 2>/dev/null || true)"
+  if [ "$head" != "$parent" ] && [ "$head" != "$sha" ]; then
+    info "WARNING: $OBI_ONE_DIR is at $(git -C "$OBI_ONE_DIR" log -1 --format='%h (%s)' HEAD) on branch '$(git -C "$OBI_ONE_DIR" branch --show-current)', but the pin $sha was made from ${parent:0:12}. The service will serve different code than the workers run; check out the feature commit there (or set OBI_ONE_DIR)."
+  fi
   [ -f "$OBI_ONE_DIR/.env.run-local" ] || info "WARNING: $OBI_ONE_DIR/.env.run-local not found; the service may not start"
 
   spawn_detached "$(logfile "$port")" "$(pidfile "$port")" bash -c \
     'cd "$0" && set -a && { source .env.run-local 2>/dev/null || true; } && set +a && PYTHONPATH="$0" OBI_ONE_PORT="$1" OBI_ONE_LAUNCH_COMMIT="$2" exec "$3" "$4"' \
-    "$OBI_ONE_DIR" "$port" "$sha" "$OBI_ONE_PYTHON" "$SCRIPTS_DIR/serve_obi_one_branch.py"
+    "$OBI_ONE_DIR" "$port" "$sha" "$OBI_ONE_PYTHON" "$SCRIPTS_DIR/bin/serve_obi_one_branch.py"
   printf 'launch_commit=%s\ncode_dir=%s\ncode_head=%s\n' "$sha" "$OBI_ONE_DIR" \
     "$(git -C "$OBI_ONE_DIR" rev-parse HEAD)" >"$(reffile "$port")"
 

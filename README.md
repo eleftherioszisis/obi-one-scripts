@@ -1,234 +1,161 @@
+# obi-one-scripts
 
-# How to launch a task  
-  
-### 1. Prepare the environment   
-  
-Install dependencies with `brew`:  
+Scripts and tools to launch [obi-one](https://github.com/openbraininstitute/obi-one) tasks in the staging cloud, and to test obi-one branches on the cloud workers. Agents: read [AGENTS.md](AGENTS.md) (Claude Code also has the `run-obi-task` skill).
+
+## Layout
+
+| Path | Contents |
+|------|----------|
+| `obi_one_scripts/` | The Python package; all the code below is in it |
+| `obi_one_scripts/scripts/` | Shared code: `utils` (`RemoteTaskManager`, HTTP clients), `obi_launch` (generate through the UI endpoint, launch and follow jobs, download results), `platform_token`, `paths` |
+| `obi_one_scripts/tasks/<task>/` | Task launch scripts, `run_*.py`: `circuit_extraction`, `circuit_simplification`, `circuit_simulation`, `emodel`, `ion_channel_modeling`, `single_neuron_simulation`, `morphology`, `em_synapse_mapping`, `extracellular_recording` |
+| `obi_one_scripts/campaigns/` | `run_campaigns_via_ui.py` (generate campaigns through the UI endpoint and launch them), `relaunch_failed_simulations.py`, NEST specs and result checks |
+| `obi_one_scripts/tools/` | `cloud_dashboard.py`, a local web page to start and watch task scripts |
+| `bin/` | Command-line tools: `doctor.py` (preflight), `launch.py` and `job.py` (launch a config, inspect or follow a job), `tunnel.sh`, `serve_branch.sh`, `make_branch_pin.sh`, `cleanup_branch_pins.sh`, `serve_obi_one_branch.py` |
+| `data/` | Input files used by some scripts |
+| `legacy/` | Files no script uses any more (see [legacy/README.md](legacy/README.md)) |
+| `out/` | Outputs of every script (git-ignored) |
+
+## Setup
+
+### 1. This repository
+
+Requires [uv](https://docs.astral.sh/uv/). Clone the repository, then:
+```
+make install
+```
+This creates `.venv` with the dependencies pinned in `uv.lock`, including obi-one from PyPI. Scripts then run with `uv run <script>.py`. `make install-emodel` also installs obi-one's `emodel` extra, which only `run_emodel_optimization.py` needs. `make help` lists the other targets (`compile-deps`, `upgrade-deps`, `login`, `doctor`, `lint`, `format`, `clean`).
+
+### 2. obi-one (only to run a local obi-one service)
+
+Scripts launch tasks through an obi-one service. To run one locally (the released code, or an obi-one branch to test), clone obi-one next to this repository (`../obi-one`). It needs:
 ```
 brew install uv open-mpi boost cmake
 ```
-  
-Check which Python 3.12 is present in the system and pin it for obi-one:  
+
+Check which Python 3.12 is present in the system and pin it for obi-one:
 ```
 $ python3.12 --version
 Python 3.12.13
 $ uv python pin 3.12.13
 Pinned `.python-version` to `3.12.13`
 ```
-  
-Install `obi-one` with the service optional dependencies:  
+
+Install obi-one with the service optional dependencies (in `../obi-one`):
 ```
 make install-service
 ```
- 
-Note 1: installation may fail to unupdated `brain-indexer`, this can be fixed by running `make upgrade-deps` before `make install`.
-Note 2: `make install` alone doesn't install python-multipart, which is needed to run the service.
-  
-  
-  
-### 2. Establish a tunnel to the launch-system API  
-  
-Requirements:  
-  
-- The user needs to have access to AWS staging/prod configured:  
-  
-In ~/.aws/config:  
-```
-[profile BastionUserAccess-staging]
-sso_session = obi
-sso_account_id = 992382665735
-sso_role_name = BastionUserAccess
-region = us-east-1
-output = json
 
-[profile BastionUserAccess-prod]
-sso_session = obi
-sso_account_id = 671250183987
-sso_role_name = BastionUserAccess
-region = us-east-1
-output = json
+Note 1: installation may fail on an outdated `brain-indexer`; run `make upgrade-deps` before `make install`.
+Note 2: `make install` alone doesn't install python-multipart, which the service needs.
 
-[sso-session obi]
-sso_start_url = https://openbraininstitute.awsapps.com/start/
-sso_region = us-east-1
-sso_registration_scopes = sso:account:access
-```
-  
-- Also, Session Manager Plugin needs to be installed:  
-    - Installation instructions: [https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)  
-    - Troubleshooting: [https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-troubleshooting.html](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-troubleshooting.html)  
-  
-Create the tunnel (in the background, with a keepalive; it renews an expired SSO session with `aws sso login` when run from a terminal):
+### 3. AWS access for the launch-system tunnel
 
+In `~/.aws/config`:
 ```
-./tunnel.sh start      # also: ./tunnel.sh status, ./tunnel.sh stop
+[profile BastionUserAccess-staging]
+sso_session = obi
+sso_account_id = 992382665735
+sso_role_name = BastionUserAccess
+region = us-east-1
+output = json
+
+[profile BastionUserAccess-prod]
+sso_session = obi
+sso_account_id = 671250183987
+sso_role_name = BastionUserAccess
+region = us-east-1
+output = json
+
+[sso-session obi]
+sso_start_url = https://openbraininstitute.awsapps.com/start/
+sso_region = us-east-1
+sso_registration_scopes = sso:account:access
 ```
 
-It prints `Tunnel up: https://127.0.0.1:4444/api/launch-system/version` once launch-system answers. To check it by hand:
+Install the Session Manager plugin ([installation](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html), [troubleshooting](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-troubleshooting.html)).
+
+## Launching a task
+
+Run the commands from this repository.
+
+1. **Check what is missing:**
+   ```
+   make doctor
+   ```
+2. **Tunnel** to the staging launch-system on `https://127.0.0.1:4444`, in the background with a keepalive (it runs `aws sso login` when the SSO session expired):
+   ```
+   bin/tunnel.sh start      # also: bin/tunnel.sh status, bin/tunnel.sh stop
+   ```
+3. **Service.** Scripts launch through an obi-one service, chosen by `OBI_ONE_URL`:
+
+   | Service | URL | Jobs run |
+   |---|---|---|
+   | `bin/serve_branch.sh start <PIN_COMMIT>` | `http://127.0.0.1:8101` | an obi-one branch (see [Testing an obi-one branch](#testing-an-obi-one-branch)) |
+   | `make run-local` in an obi-one checkout | `http://127.0.0.1:8100` | the last release tag (the service itself runs the checkout's code) |
+   | deployed staging, nothing to start | `https://staging.cell-a.openbraininstitute.org/api/obi-one` | its release |
+
+   Scripts whose `RemoteTaskManager` has `obi_one_deployment="staging"` use the deployed one. `make doctor` checks `OBI_ONE_URL`, else the first of :8101 and :8100 that answers.
+4. **Platform token.** Nothing to do for single-node jobs (all the task scripts here): the scripts get one through `obi_auth`, which exchanges your Keycloak login at auth-manager and refreshes it as it expires. `make login` gets one up front (a browser login the first time, which completes by itself when the browser has a staging session; `OBI_AUTH_MODE=daf` for a device-code URL instead). Cluster jobs need the token of a staging UI login, in a file only you can read (it lasts about an hour):
+   ```
+   read -rs T && umask 077 && printf '%s' "$T" > /tmp/obi_access_token && unset T
+   export ACCESS_TOKEN_FILE=/tmp/obi_access_token     # or: export ACCESS_TOKEN='<token>'
+   ```
+   `make doctor` shows where the token comes from and how long it has left.
+5. **Run a script:**
+   ```
+   uv run obi_one_scripts/tasks/circuit_extraction/run_circuit_extraction_cloud.py
+   ```
+   To launch a config that already exists, or look at a job:
+   ```
+   uv run bin/launch.py <task_type> <config_id> [--expect <resolved task_type>]
+   uv run bin/job.py status|logs|follow <job_id>
+   ```
+
+Scripts use the staging test virtual lab and project (`LAB_ID_STAGING_TEST`, `PROJECT_ID_STAGING_TEST` from obi-one) and write to `out/<task>/`; a script's previous outputs are kept in `out/<task>/<dir>.previous`. Task types and their launch definitions are in obi-one's [`app/mappings.py`](https://github.com/openbraininstitute/obi-one/blob/main/app/mappings.py). `run_circuit_simulation_plasticity_cloud.py` needs VPM/POm spike files (`vpm_spikes.h5`, `pom_spikes.h5`) in `data/input_spikes/`, which are not in the repository.
+
+### With unreleased obi-one code
+
+Scripts use the obi-one release locked in `uv.lock`. To build configs with code that is not released yet (e.g. a new ScanConfig of an obi-one branch), put the checkout of that branch first on the path:
 ```
-$ curl -k "https://127.0.0.1:4444/api/launch-system/version"
-{"app_name":"launch-system","app_version":"2026.10.10","commit_sha":"..."}
+PYTHONPATH=/abs/path/to/obi-one uv run obi_one_scripts/campaigns/run_campaigns_via_ui.py ...
+```
+`make doctor` shows which obi-one the scripts import, and its branch. A checkout on another branch would replace the release with that branch's code.
+
+## Testing an obi-one branch
+
+The cloud worker installs obi-one from the task's `launch_scripts/.../dependencies/*.txt`, which pins the last release. To run branch code on the worker:
+
+```
+git -C ../obi-one rev-parse HEAD                # the full sha of the pushed feature commit
+bin/make_branch_pin.sh <feature-commit-sha>     # pushes tmp/e2e-<sha> to obi-one; prints PIN_COMMIT=<sha>
+bin/serve_branch.sh start <PIN_COMMIT>          # serves ../obi-one on :8101; jobs run the pin commit
+uv run obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nest_branch.py
+bin/serve_branch.sh stop
+bin/cleanup_branch_pins.sh                      # list the pin branches; --yes <branch>... deletes them
 ```
 
-`python3 doctor.py` checks the tunnel, the service and the tokens in one go. See [AGENTS.md](AGENTS.md) for testing an obi-one branch in the cloud (`bin/make_branch_pin.sh`, `bin/serve_branch.sh`).
+The pin branch lives in the shared obi-one repository: push and delete it deliberately. Check out the feature commit in `../obi-one` first, or point `OBI_ONE_DIR` at a checkout of it (with `OBI_ONE_PYTHON` set to an interpreter that has obi-one's service dependencies); `serve_branch.sh` warns when the checkout is not at the commit the pin was made from. The pin commit only edits the dependency files, and is never pushed to the feature branch. If the scripts need the branch's code too, add `PYTHONPATH` as above.
 
+## Simulation campaigns through the UI endpoint
 
+`obi_one_scripts/campaigns/run_campaigns_via_ui.py` posts each campaign of a spec module to the service's `/generated/<config>-generate-grid` endpoint, as the UI does, launches every generated simulation, and downloads the configs and results to `out/campaigns/<tag>/`:
 
-### 3. Run the service  
-  
 ```
-make run-local
+uv run obi_one_scripts/campaigns/run_campaigns_via_ui.py --specs nest_campaigns \
+  --circuit-id <uuid> --stage --tag <name>
+uv run obi_one_scripts/campaigns/relaunch_failed_simulations.py out/campaigns/<name>
+uv run obi_one_scripts/campaigns/analyze_nest_campaign_results.py out/campaigns/<name>
 ```
 
-Note: this is a running service, let it run and switch to another terminal  
+- `--stage` downloads the circuit into `out/campaigns/<name>/circuit/` (or pass `--staged-circuit <circuit_config.json>`). Staging has two NEST circuits that `nest_campaigns` works with: `a4c9abd2-ecb0-4695-bae0-03721bb2b24a` (1 neuron) and `9f13514f-13ff-4b96-8851-c8ebfd37a94f` (8 neurons). `run_circuit_simplification_nest.py` (with `CIRCUIT_ID=<NEURON circuit>`) makes new ones.
+- `summary.json` is updated after every submission and finished job. The scripts exit 1 unless every campaign is ok.
+- To finish an interrupted or partly failed run, use `relaunch_failed_simulations.py`: it follows jobs that are still running instead of launching them twice.
 
-To test the server is running:  
-```
-$ curl http://127.0.0.1:8100/docs
+## Dependencies
 
-    <!DOCTYPE html>
-    <html>
-    <head>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link type="text/css" rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css">
-    <link rel="shortcut icon" href="https://fastapi.tiangolo.com/img/favicon.png">
-    <title>obi-one - Swagger UI</title>
-    </head>
-    <body>
-    <div id="swagger-ui">
-    </div>
-    <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
-    <!-- `SwaggerUIBundle` is now available on the page -->
-    <script>
-    const ui = SwaggerUIBundle({
-        url: '/openapi.json',
-    "dom_id": "#swagger-ui",
-"layout": "BaseLayout",
-"deepLinking": true,
-"showExtensions": true,
-"showCommonExtensions": true,
-oauth2RedirectUrl: window.location.origin + '/docs/oauth2-redirect',
-    presets: [
-        SwaggerUIBundle.presets.apis,
-        SwaggerUIBundle.SwaggerUIStandalonePreset
-        ],
-    })
-    </script>
-    </body>
-    </html>
-```
-  
-  
-  
-### 4. Prepare the task launch environment  
-  
-Since we're testing a change in a remote branch, we need to tell the launch system where to look for the code:  
-  
-Git diff on `obi-one`:  
-```
---- a/launch_scripts/launch_task_for_single_config_asset/dependencies/default.txt
-+++ b/launch_scripts/launch_task_for_single_config_asset/dependencies/default.txt
-@@ -1 +1 @@
--obi-one
-+obi-one @ git+https://github.com/openbraininstitute/obi-one@jplanas/split_deps
-```
-  
-This change needs to be committed and pushed, then we will use that commit ID below.  
-From now on, the following changes don't need to be committed.  
-  
-```
---- a/app/mappings.py
-+++ b/app/mappings.py
-@@ -15,7 +15,7 @@ from app.schemas.task import (
- )
- from app.types import BuiltinScript, TaskType
- 
--APP_TAG = f"tag:{(settings.APP_VERSION or '0.0.0').split('-')[0]}"
-+APP_TAG = "commit:9140570d2ac63a6bab3231d786b97bda8e46c6f4"
- OBI_ONE_CODE_PATH = str(Path(settings.OBI_ONE_LAUNCH_PATH) / "main.py")
- OBI_ONE_DEPS_DIR = Path(settings.OBI_ONE_LAUNCH_PATH) / "dependencies"
-```
-  
-  
-Next, get the task launch script: [https://github.com/eleftherioszisis/obi-one-scripts/blob/main/run_circuit_extraction_cloud.py](https://github.com/eleftherioszisis/obi-one-scripts/blob/main/run_circuit_extraction_cloud.py)  
-  
-We need to make a few modifications here:  
-- First, identify a `vlab id` and a `proj id` where the user has access to and create a dictionary inside the script:  
-  
-```
-    domains = {
-        "cell_a": {
-            "virtual_lab_id": "26e4df2d-6a77-42bc-8353-4856e4a1320a",
-            "project_id": "94d66b4c-6d71-46e3-a1de-082277cecec8",
-        }
-    }
-```
-  
-- Use this dictionary to pass it to `RemoteTaskManager`, as well as switching subdomain to `cell_a` and switching to `local` deployment :  
-  
-```
-    manager = RemoteTaskManager(
-        output_dir=OUTPUT_DIR,
-        task_type=TaskType.circuit_extraction,
-        subdomain="cell_a",                     # Change to cell_a
-        obi_one_deployment="local",             # Change to local
-        launch_system_deployment="staging",
-        db_deployment="staging",
-        domains=domains,                        # Add domains
-    )
-```
-  
-- Next, we get a `TOKEN` from OBI staging and set it in the terminal environment:  
-  
-```
-export ACCESS_TOKEN="COPY_YOUR_LONG_TOKEN_HERE”
-```
-  
-  
-  
-### 5. Launch the task  
-  
-In this case, we use the script above, so everything is already set. We just need to make sure we're using the uv `venv` created when we first called `make install-service` in the first step. For example:  
-  
-```
-source obi-one/.venv/bin/activate
-python run_circuit_extraction_cloud.py
-```
-  
-  
-  
-For the general case, launch-system tasks are defined in `obi-one/app/mappings.py`: [https://github.com/openbraininstitute/obi-one/blob/main/app/mappings.py](https://github.com/openbraininstitute/obi-one/blob/main/app/mappings.py)  
-  
-We take one, for example:  
-  
-```
-    TaskType.em_synapse_mapping: TaskDefinition(
-        task_type=TaskType.em_synapse_mapping,
-        config_type=TaskConfigType.em_synapse_mapping__config,
-        activity_type=TaskActivityType.em_synapse_mapping__execution,
-        code=PythonRepositoryCode(
-            location=settings.OBI_ONE_REPO,
-            ref=APP_TAG,
-            path=OBI_ONE_CODE_PATH,
-            dependencies=str(OBI_ONE_DEPS_DIR / "default.txt"),
-        ),
-        resources=MachineResources(
-            cores=1,
-            memory=2,
-            timelimit="00:10",
-            compute_cell="local",
-        ),
-    ),
-```
-  
-- `PythonRepositoryCode` —> specify where to fetch the user code to run from  
-	Example:  
-  
-```
-        code=PythonRepositoryCode(
-            location=settings.OBI_ONE_REPO,
-            ref="commit:$COMMIT",  # where $COMMIT is the commit we want to test
-            path=OBI_ONE_CODE_PATH,
-            dependencies=str(OBI_ONE_DEPS_DIR / "default.txt"),
-        ),
-```
+`pyproject.toml` declares the dependencies and `uv.lock` pins them. After changing `pyproject.toml`, run `make compile-deps` (or just `uv run`, which updates the lock) and commit both files; `make upgrade-deps` moves every pin to its latest version.
+
+## Troubleshooting
+
+A launch that fails with `500 Failed to submit task job` carries launch-system's reason in the service log, after `Job submission failed!`; the scripts include it in their error for a service started by `bin/serve_branch.sh` (`/tmp/obi-one-scripts/service-<port>.log`), and for `make run-local` it is in that terminal. See the table in [AGENTS.md](AGENTS.md#diagnosing-failures) for the common causes.
