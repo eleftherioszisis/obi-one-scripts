@@ -5,7 +5,7 @@ description: Launch obi-one tasks in the staging cloud from this repo, or test a
 
 # Run an obi-one task in the staging cloud
 
-Full reference: `AGENTS.md` (layout, tokens, services, pitfalls). Follow these steps in order, from the repository root. Task scripts are in `obi_one_scripts/tasks/<task>/`, campaign tools in `obi_one_scripts/campaigns/`, launch tools in `bin/`.
+Full reference: `AGENTS.md` (layout, tokens, services, pitfalls). Follow these steps in order, from the repository root. Task scripts are in `tasks/<task>/`, campaign tools in `campaigns/`, launch tools in `bin/`.
 
 ## 1. Install and preflight
 
@@ -49,12 +49,12 @@ Pick the service the task needs (AGENTS.md, Services):
 
 ## 5. Launch
 
-- **A task script:** `uv run obi_one_scripts/tasks/<task>/run_<task>.py`.
+- **A task script:** `uv run tasks/<task>/run_<task>.py`.
 - **An existing config:** `uv run bin/launch.py <task_type> <config_id> [--expect <task_type>]`.
-- **Simulation campaigns as the UI generates them:** write or reuse a spec module in `obi_one_scripts/campaigns/` (`nest_campaigns.py` is the example). The staging NEST circuits `a4c9abd2-ecb0-4695-bae0-03721bb2b24a` (1 neuron) and `9f13514f-13ff-4b96-8851-c8ebfd37a94f` (8 neurons) work with it. Then:
+- **Simulation campaigns as the UI generates them:** write or reuse a spec module in `campaigns/` (`nest_campaigns.py` is the example). The staging NEST circuits `a4c9abd2-ecb0-4695-bae0-03721bb2b24a` (1 neuron) and `9f13514f-13ff-4b96-8851-c8ebfd37a94f` (8 neurons) work with it. Then:
 
   ```bash
-  uv run obi_one_scripts/campaigns/run_campaigns_via_ui.py \
+  uv run campaigns/run_campaigns_via_ui.py \
     --specs nest_campaigns --circuit-id <uuid> --stage --tag <name>
   ```
 
@@ -72,7 +72,7 @@ Do not call the cluster broken until the service log and the job log say so.
 
 ## 7. Verify
 
-Download the results and compare them with the config (reports, neurons, frames, windows, units). For NEST campaigns, `uv run obi_one_scripts/campaigns/analyze_nest_campaign_results.py out/campaigns/<tag>` also reruns each config locally and against an independent reference (same `PYTHONPATH` as the cloud code), and exits 1 on issues.
+Download the results and compare them with the config (reports, neurons, frames, windows, units). For NEST campaigns, `uv run campaigns/analyze_nest_campaign_results.py out/campaigns/<tag>` also reruns each config locally and against an independent reference (same `PYTHONPATH` as the cloud code), and exits 1 on issues.
 
 ## 8. Clean up
 

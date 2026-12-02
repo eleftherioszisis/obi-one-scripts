@@ -6,11 +6,10 @@ Scripts and tools to launch [obi-one](https://github.com/openbraininstitute/obi-
 
 | Path | Contents |
 |------|----------|
-| `obi_one_scripts/` | The Python package; all the code below is in it |
-| `obi_one_scripts/scripts/` | Shared code: `utils` (`RemoteTaskManager`, HTTP clients), `obi_launch` (generate through the UI endpoint, launch and follow jobs, download results), `platform_token`, `paths` |
-| `obi_one_scripts/tasks/<task>/` | Task launch scripts, `run_*.py`: `circuit_extraction`, `circuit_simplification`, `circuit_simulation`, `emodel`, `ion_channel_modeling`, `single_neuron_simulation`, `morphology`, `em_synapse_mapping`, `extracellular_recording` |
-| `obi_one_scripts/campaigns/` | `run_campaigns_via_ui.py` (generate campaigns through the UI endpoint and launch them), `relaunch_failed_simulations.py`, NEST specs and result checks |
-| `obi_one_scripts/tools/` | `cloud_dashboard.py`, a local web page to start and watch task scripts |
+| `scripts/` | Shared code: `utils` (`RemoteTaskManager`, HTTP clients), `obi_launch` (generate through the UI endpoint, launch and follow jobs, download results), `platform_token`, `paths` |
+| `tasks/<task>/` | Task launch scripts, `run_*.py`: `circuit_extraction`, `circuit_simplification`, `circuit_simulation`, `emodel`, `ion_channel_modeling`, `single_neuron_simulation`, `morphology`, `em_synapse_mapping`, `extracellular_recording` |
+| `campaigns/` | `run_campaigns_via_ui.py` (generate campaigns through the UI endpoint and launch them), `relaunch_failed_simulations.py`, NEST specs and result checks |
+| `tools/` | `cloud_dashboard.py`, a local web page to start and watch task scripts |
 | `bin/` | Command-line tools: `doctor.py` (preflight), `launch.py` and `job.py` (launch a config, inspect or follow a job), `tunnel.sh`, `serve_branch.sh`, `make_branch_pin.sh`, `cleanup_branch_pins.sh`, `serve_obi_one_branch.py` |
 | `data/` | Input files used by some scripts |
 | `legacy/` | Files no script uses any more (see [legacy/README.md](legacy/README.md)) |
@@ -104,7 +103,7 @@ Run the commands from this repository.
    `make doctor` shows where the token comes from and how long it has left.
 5. **Run a script:**
    ```
-   uv run obi_one_scripts/tasks/circuit_extraction/run_circuit_extraction_cloud.py
+   uv run tasks/circuit_extraction/run_circuit_extraction_cloud.py
    ```
    To launch a config that already exists, or look at a job:
    ```
@@ -118,7 +117,7 @@ Scripts use the staging test virtual lab and project (`LAB_ID_STAGING_TEST`, `PR
 
 Scripts use the obi-one release locked in `uv.lock`. To build configs with code that is not released yet (e.g. a new ScanConfig of an obi-one branch), put the checkout of that branch first on the path:
 ```
-PYTHONPATH=/abs/path/to/obi-one uv run obi_one_scripts/campaigns/run_campaigns_via_ui.py ...
+PYTHONPATH=/abs/path/to/obi-one uv run campaigns/run_campaigns_via_ui.py ...
 ```
 `make doctor` shows which obi-one the scripts import, and its branch. A checkout on another branch would replace the release with that branch's code.
 
@@ -130,7 +129,7 @@ The cloud worker installs obi-one from the task's `launch_scripts/.../dependenci
 git -C ../obi-one rev-parse HEAD                # the full sha of the pushed feature commit
 bin/make_branch_pin.sh <feature-commit-sha>     # pushes tmp/e2e-<sha> to obi-one; prints PIN_COMMIT=<sha>
 bin/serve_branch.sh start <PIN_COMMIT>          # serves ../obi-one on :8101; jobs run the pin commit
-uv run obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nest_branch.py
+uv run tasks/circuit_simulation/run_circuit_simulation_nest_branch.py
 bin/serve_branch.sh stop
 bin/cleanup_branch_pins.sh                      # list the pin branches; --yes <branch>... deletes them
 ```
@@ -139,13 +138,13 @@ The pin branch lives in the shared obi-one repository: push and delete it delibe
 
 ## Simulation campaigns through the UI endpoint
 
-`obi_one_scripts/campaigns/run_campaigns_via_ui.py` posts each campaign of a spec module to the service's `/generated/<config>-generate-grid` endpoint, as the UI does, launches every generated simulation, and downloads the configs and results to `out/campaigns/<tag>/`:
+`campaigns/run_campaigns_via_ui.py` posts each campaign of a spec module to the service's `/generated/<config>-generate-grid` endpoint, as the UI does, launches every generated simulation, and downloads the configs and results to `out/campaigns/<tag>/`:
 
 ```
-uv run obi_one_scripts/campaigns/run_campaigns_via_ui.py --specs nest_campaigns \
+uv run campaigns/run_campaigns_via_ui.py --specs nest_campaigns \
   --circuit-id <uuid> --stage --tag <name>
-uv run obi_one_scripts/campaigns/relaunch_failed_simulations.py out/campaigns/<name>
-uv run obi_one_scripts/campaigns/analyze_nest_campaign_results.py out/campaigns/<name>
+uv run campaigns/relaunch_failed_simulations.py out/campaigns/<name>
+uv run campaigns/analyze_nest_campaign_results.py out/campaigns/<name>
 ```
 
 - `--stage` downloads the circuit into `out/campaigns/<name>/circuit/` (or pass `--staged-circuit <circuit_config.json>`). Staging has two NEST circuits that `nest_campaigns` works with: `a4c9abd2-ecb0-4695-bae0-03721bb2b24a` (1 neuron) and `9f13514f-13ff-4b96-8851-c8ebfd37a94f` (8 neurons). `run_circuit_simplification_nest.py` (with `CIRCUIT_ID=<NEURON circuit>`) makes new ones.

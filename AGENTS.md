@@ -6,10 +6,10 @@ How coding agents (Claude Code, Cursor, Codex, …) run obi-one tasks in the sta
 
 | Path | Role |
 |------|------|
-| `obi_one_scripts/scripts/` | Shared code: `obi_launch` (generate through the UI endpoint; submit, follow and resume jobs; download results), `utils` (`RemoteTaskManager`, HTTP clients), `platform_token`, `paths` (`OUT_DIR`, `DATA_DIR`) |
-| `obi_one_scripts/tasks/<task>/run_*.py` | Task scripts, one folder per task: build a config, submit it, follow it |
-| `obi_one_scripts/campaigns/` | `run_campaigns_via_ui.py` (generate campaigns through the UI endpoint, launch every simulation, download everything), `relaunch_failed_simulations.py` (finish an interrupted run), `nest_campaigns.py` (NEST specs), `analyze_nest_campaign_results.py` (result checks) |
-| `obi_one_scripts/tools/cloud_dashboard.py` | Local web page to start and watch some task scripts |
+| `scripts/` | Shared code: `obi_launch` (generate through the UI endpoint; submit, follow and resume jobs; download results), `utils` (`RemoteTaskManager`, HTTP clients), `platform_token`, `paths` (`OUT_DIR`, `DATA_DIR`) |
+| `tasks/<task>/run_*.py` | Task scripts, one folder per task: build a config, submit it, follow it |
+| `campaigns/` | `run_campaigns_via_ui.py` (generate campaigns through the UI endpoint, launch every simulation, download everything), `relaunch_failed_simulations.py` (finish an interrupted run), `nest_campaigns.py` (NEST specs), `analyze_nest_campaign_results.py` (result checks) |
+| `tools/cloud_dashboard.py` | Local web page to start and watch some task scripts |
 | `bin/doctor.py` | Preflight (`make doctor`): the scripts' venv and which obi-one it imports, the obi-one checkout and service, tunnel, AWS session, tokens |
 | `bin/launch.py`, `bin/job.py` | Launch an existing config and follow it; show a job's status or logs, or follow it |
 | `bin/tunnel.sh` | `start` / `status` / `stop` the staging launch-system tunnel on `https://127.0.0.1:4444` (background, with keepalive) |
@@ -23,7 +23,7 @@ Long-running processes write pid files and logs to `$OBI_SCRIPTS_STATE` (default
 
 ```bash
 make install          # .venv with the dependencies of uv.lock (obi-one from PyPI included)
-make install-emodel   # only for obi_one_scripts/tasks/emodel/run_emodel_optimization.py
+make install-emodel   # only for tasks/emodel/run_emodel_optimization.py
 ```
 
 Run scripts with `uv run <script>.py`. The scripts import the obi-one release pinned in `uv.lock`. To make them import an obi-one checkout instead (code that is not released yet), prefix the command with `PYTHONPATH=<absolute path of that checkout>`. Use the checkout of the feature branch you are testing: a checkout on another branch silently replaces the release with that branch's code. `make doctor` shows which obi-one the scripts import, and from which branch. There is no `OBI_ONE_DIR` variable in your shell unless you set it; write the path out.
@@ -68,7 +68,7 @@ bin/tunnel.sh start                           # launch-system on https://127.0.0
 # a service: see Services, e.g. bin/serve_branch.sh start <PIN_COMMIT> (up to 180 s)
 make login                                    # platform token through obi_auth (see Tokens)
 make doctor                                   # expect "Ready to launch."
-uv run obi_one_scripts/tasks/<task>/run_<task>.py
+uv run tasks/<task>/run_<task>.py
 ```
 
 If `bin/tunnel.sh start` says the AWS SSO session expired, ask the user to run `aws sso login --profile BastionUserAccess-staging` (it needs a browser), then retry.
@@ -96,16 +96,16 @@ The worker clones obi-one at the `ref` the service submits (`tag:<release>` by d
 
 To test what the UI does, post the ScanConfig as JSON to its `/generated/<name>-generate-grid` endpoint (`obi_launch.generate_via_ui`) and launch each generated Simulation as the generic `circuit_simulation`. Generating locally with `GridScanGenerationTask` skips the service's behavior: for example the service stages only a circuit's nodes, so a config that reads edge files works locally and fails in the UI.
 
-`obi_one_scripts/campaigns/run_campaigns_via_ui.py` does all of it for a spec module that defines `build(circuit_id, staged_circuit) -> dict[str, obi_one_scripts.scripts.obi_launch.CampaignSpec]` (`--specs` takes a module of `obi_one_scripts.campaigns` by name, e.g. `nest_campaigns`, or a dotted module path):
+`campaigns/run_campaigns_via_ui.py` does all of it for a spec module that defines `build(circuit_id, staged_circuit) -> dict[str, scripts.obi_launch.CampaignSpec]` (`--specs` takes a module of `campaigns` by name, e.g. `nest_campaigns`, or a dotted module path):
 
 ```bash
-uv run obi_one_scripts/campaigns/run_campaigns_via_ui.py \
+uv run campaigns/run_campaigns_via_ui.py \
   --specs nest_campaigns --circuit-id <uuid> --stage --tag 1n [--campaigns step_sweep grid] [--generate-only]
-uv run obi_one_scripts/campaigns/relaunch_failed_simulations.py out/campaigns/1n
-uv run obi_one_scripts/campaigns/analyze_nest_campaign_results.py out/campaigns/1n
+uv run campaigns/relaunch_failed_simulations.py out/campaigns/1n
+uv run campaigns/analyze_nest_campaign_results.py out/campaigns/1n
 ```
 
-- **The circuit.** `--stage` downloads it into `out/campaigns/<tag>/circuit/` (reused on later runs); `--staged-circuit <circuit_config.json>` uses one you already have. `nest_campaigns` needs a NEST circuit (a `nest_point` population; `target_simulator=NEST`) with virtual projection populations. Two exist on staging, in the staging test project: `a4c9abd2-ecb0-4695-bae0-03721bb2b24a` (1 point neuron, VPM/POm/external projections) and `9f13514f-13ff-4b96-8851-c8ebfd37a94f` (8 point neurons with recurrent synapses). To make another, simplify a NEURON circuit with a NEST algorithm through a service: `OBI_ONE_URL=<service> CIRCUIT_ID=<neuron circuit> uv run obi_one_scripts/tasks/circuit_simplification/run_circuit_simplification_nest.py`; the new circuit is under `simplified_circuits` in `out/circuit_simplification_nest/cloud/post_launch_summary.json`.
+- **The circuit.** `--stage` downloads it into `out/campaigns/<tag>/circuit/` (reused on later runs); `--staged-circuit <circuit_config.json>` uses one you already have. `nest_campaigns` needs a NEST circuit (a `nest_point` population; `target_simulator=NEST`) with virtual projection populations. Two exist on staging, in the staging test project: `a4c9abd2-ecb0-4695-bae0-03721bb2b24a` (1 point neuron, VPM/POm/external projections) and `9f13514f-13ff-4b96-8851-c8ebfd37a94f` (8 point neurons with recurrent synapses). To make another, simplify a NEURON circuit with a NEST algorithm through a service: `OBI_ONE_URL=<service> CIRCUIT_ID=<neuron circuit> uv run tasks/circuit_simplification/run_circuit_simplification_nest.py`; the new circuit is under `simplified_circuits` in `out/circuit_simplification_nest/cloud/post_launch_summary.json`.
 - **Progress and results.** `out/campaigns/<tag>/summary.json` is rewritten after every submission and every finished job. Each campaign ends with an `ok=True|False` line, failures are listed under it, and the last line is `Summary: <path>`. The script exits 1 unless every campaign is ok; a refusal campaign is ok when the endpoint answered 400/422.
 - **Interrupted or failed runs.** Run `relaunch_failed_simulations.py <out>/<tag>`, never the driver again: the driver regenerates (new entities), while the relaunch helper follows jobs that are still running or finished, downloads missing results, and launches only what never ran or ended in error.
 - **Checks.** `analyze_nest_campaign_results.py` compares the downloaded reports with what each config asks for, reruns each config locally and compares, and checks current-clamp-only runs against an independent PyNEST reference. It exits 1 if any simulation has issues. The local rerun uses the obi-one the scripts import: when the cloud ran branch code, prefix it with the same `PYTHONPATH`.
@@ -123,8 +123,8 @@ import obi_one as obi
 from entitysdk import models
 from obi_one.types import TaskType
 
-from obi_one_scripts.scripts.paths import OUT_DIR
-from obi_one_scripts.scripts.utils import RemoteTaskManager
+from scripts.paths import OUT_DIR
+from scripts.utils import RemoteTaskManager
 
 OUTPUT_DIR = OUT_DIR / "<task_name>/cloud"
 
@@ -160,9 +160,9 @@ if __name__ == "__main__":
 ### Adding a new task script
 
 1. Find the obi-one example notebook or scan config under `obi-one/examples/obi_one/scientific/tasks/<task>/`.
-2. Mirror its `ScanConfig` + `GridScanGenerationTask` setup in `create_config()` (or, for simulation campaigns, write a spec module in `obi_one_scripts/campaigns/` for `run_campaigns_via_ui.py`).
+2. Mirror its `ScanConfig` + `GridScanGenerationTask` setup in `create_config()` (or, for simulation campaigns, write a spec module in `campaigns/` for `run_campaigns_via_ui.py`).
 3. Look up `TaskType.<name>` in `obi-one/obi_one/types.py` and the task registration in `obi-one/app/mappings.py`.
-4. Put it in `obi_one_scripts/tasks/<task>/` as `run_<task_snake_case>.py`, write outputs under `OUT_DIR`, and use `CircuitFromID` (or another `*FromID`) so staging happens on the worker.
+4. Put it in `tasks/<task>/` as `run_<task_snake_case>.py`, write outputs under `OUT_DIR`, and use `CircuitFromID` (or another `*FromID`) so staging happens on the worker.
 
 ## Verifying results
 
@@ -182,7 +182,7 @@ A job ending `done` is not a check. Download the result (`obi_launch.download_re
 | `500` from a `/generated/...` endpoint | The service failed generating the config | The traceback is in the service log; reproduce with the same payload (`payload.json`) |
 | Job `error` with `502 Bad Gateway` from entitycore in its stderr | Transient staging error, often at job start | `relaunch_failed_simulations.py` or `bin/launch.py`; nothing to debug |
 | Job `error` after staging the circuit | Worker-side failure (e.g. MOD compile) | `bin/job.py logs <job id> --stderr` |
-| `ModuleNotFoundError` for a dependency or `obi_one_scripts` | `.venv` missing or out of date, or another interpreter | `make install`, and run scripts with `uv run` |
+| `ModuleNotFoundError` for a dependency or `scripts` | `.venv` missing or out of date, or another interpreter | `make install`, and run scripts with `uv run` |
 
 Read the service log and the job log before calling the cluster broken.
 

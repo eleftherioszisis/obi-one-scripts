@@ -25,7 +25,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from obi_one_scripts.scripts.platform_token import (  # noqa: E402
+from scripts.platform_token import (  # noqa: E402
     OBI_AUTH_SOURCE,
     PlatformTokenError,
     access_token,
@@ -75,8 +75,8 @@ def check_scripts_env() -> None:
         return
     probe = run(
         [str(python), "-c",
-         "import json, obi_one, obi_one_scripts, importlib.metadata as m; "
-         "print(json.dumps({'scripts': obi_one_scripts.__file__, 'obi_one': obi_one.__file__, "
+         "import json, obi_one, scripts.paths, scripts, importlib.metadata as m; "
+         "print(json.dumps({'scripts': str(scripts.__file__), 'obi_one': obi_one.__file__, "
          "'version': m.version('obi-one')}))"],
         cwd="/",
     )
@@ -84,8 +84,9 @@ def check_scripts_env() -> None:
         report("FAIL", "scripts venv", f"cannot import the scripts' dependencies: {probe.stderr.strip()[-300:]}; run `make install`")
         return
     found = json.loads(probe.stdout.strip().splitlines()[-1])
-    if not found["scripts"].startswith(str(REPO / "obi_one_scripts")):
-        report("FAIL", "scripts venv", f"obi_one_scripts is imported from {found['scripts']}, not {REPO}; run `make install`")
+    if not found["scripts"].startswith(str(REPO / "scripts")):
+        what = "a namespace package of other packages' files" if found["scripts"] == "None" else found["scripts"]
+        report("FAIL", "scripts venv", f"`import scripts` resolves to {what}, not {REPO}; run `make install` from {REPO} (pyproject.toml sets the compat editable mode this needs)")
         return
     source = found["obi_one"].removesuffix("/obi_one/__init__.py")
     if "site-packages" in source:
