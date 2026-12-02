@@ -8,6 +8,13 @@ SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OBI_ONE_DIR="${OBI_ONE_DIR:-$SCRIPTS_DIR/../obi-one}"
 OBI_ONE_DIR="$(cd "$OBI_ONE_DIR" 2>/dev/null && pwd || echo "$OBI_ONE_DIR")"
 OBI_ONE_PYTHON="${OBI_ONE_PYTHON:-$OBI_ONE_DIR/.venv/bin/python}"
+# Absolute, as serve_branch.sh runs it from inside OBI_ONE_DIR (keep the venv's symlink as is).
+case "$OBI_ONE_PYTHON" in
+  /*) ;;
+  *) if python_dir="$(cd "$(dirname "$OBI_ONE_PYTHON")" 2>/dev/null && pwd)"; then
+       OBI_ONE_PYTHON="$python_dir/$(basename "$OBI_ONE_PYTHON")"
+     fi ;;
+esac
 STATE_DIR="${OBI_SCRIPTS_STATE:-/tmp/obi-one-scripts}"
 OBI_ONE_REPO_URL="https://github.com/openbraininstitute/obi-one.git"
 DEPS_DIR="launch_scripts/launch_task_for_single_config_asset/dependencies"

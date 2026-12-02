@@ -6,7 +6,6 @@ but submits through ``RemoteTaskManager`` (see AGENTS.md).
 
 import json
 import logging
-import os
 
 from entitysdk import models
 from entitysdk.token_manager import TokenFromFunction
@@ -22,6 +21,7 @@ from obi_one.scientific.tasks.circuit_simplification.config import (
 )
 from obi_one.types import TaskType
 
+from obi_one_scripts.scripts.platform_token import access_token
 from obi_one_scripts.scripts.paths import OUT_DIR
 from obi_one_scripts.scripts.utils import RemoteTaskManager
 
@@ -198,9 +198,6 @@ def report_results(manager, config_id, summary: dict) -> dict:
 if __name__ == "__main__":
     logging.basicConfig(level=logging.DEBUG)
 
-    if "ACCESS_TOKEN" not in os.environ:
-        raise SystemExit("ACCESS_TOKEN must be set in the environment")
-
     manager = RemoteTaskManager(
         output_dir=OUTPUT_DIR,
         task_type=TaskType.circuit_simplification,
@@ -212,7 +209,8 @@ if __name__ == "__main__":
     )
     # Prefer the platform bearer for entitycore / launch-system when browser
     # obi_auth login is unavailable in this session.
-    manager._token_manager = TokenFromFunction(lambda: os.environ["ACCESS_TOKEN"])
+    # entitycore calls with the platform token too (ACCESS_TOKEN or ACCESS_TOKEN_FILE)
+    manager._token_manager = TokenFromFunction(access_token)
 
     summary: dict = {"algorithm": ALGORITHM}
     if CONFIG_ID is None:

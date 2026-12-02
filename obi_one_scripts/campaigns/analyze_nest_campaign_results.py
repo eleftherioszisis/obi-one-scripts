@@ -12,10 +12,14 @@ For every launched simulation:
 
 Usage::
 
-    uv run obi_one_scripts/campaigns/analyze_nest_campaign_results.py out/campaigns/1n \
-        out/nest_campaign_branch/circuit_1n/circuit_config.json
+    uv run obi_one_scripts/campaigns/analyze_nest_campaign_results.py out/campaigns/1n [circuit_config.json]
+
+The local rerun uses the obi-one the scripts import: when the cloud ran an obi-one branch, run this
+with ``PYTHONPATH=<that checkout>`` so both runs use the same runner. Exits 1 if any simulation
+has issues.
 """
 
+import argparse
 import json
 import math
 import shutil
@@ -264,29 +268,46 @@ def analyze_simulation(sim: dict, staged_circuit: Path, *, reference: bool) -> d
 
 
 def main() -> None:
-    root, staged = Path(sys.argv[1]), Path(sys.argv[2])
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("root", type=Path, help="The run's directory (holds summary.json), e.g. out/campaigns/1n.")
+    parser.add_argument(
+        "staged_circuit", type=Path, nargs="?",
+        help="The staged circuit_config.json (default: <root>/circuit/circuit_config.json, from --stage).",
+    )
+    args = parser.parse_args()
+    root = args.root
+    staged = args.staged_circuit or root / "circuit" / "circuit_config.json"
+    if not staged.exists():
+        parser.error(f"no staged circuit at {staged}; pass its circuit_config.json")
     summary = json.loads((root / "summary.json").read_text())
     report = {}
     for campaign, crow in summary.items():
         if crow.get("expect_refusal") or not crow.get("simulations"):
             report[campaign] = {
                 "generate_status": crow["generate_status"],
-                "ok": crow["ok"],
+                "ok": crow.get("ok"),
                 "body": str(crow.get("generate_body"))[:300],
             }
             continue
         rows = []
         for sim in crow["simulations"]:
             sim.setdefault("name", Path(sim["dir"]).name)
+            if "error" in sim.get("job", {"error": "never launched"}) or not (Path(sim["dir"]) / "results").exists():
+                rows.append({"name": sim["name"], "issues": ["not run: no results (finish it with relaunch_failed_simulations.py)"]})
+                continue
             try:
                 rows.append(analyze_simulation(sim, staged, reference=True))
             except Exception as error:  # noqa: BLE001
                 rows.append({"name": sim["name"], "issues": [f"analysis crashed: {error!r}"]})
         report[campaign] = {"campaign": crow["campaign"]["id"], "simulations": rows}
     (root / "analysis.json").write_text(json.dumps(report, indent=2, default=str))
+    issues = 0
     for campaign, crow in report.items():
         for s in crow.get("simulations", []):
             print(f"{campaign:22} {s['name']:14} issues={s['issues']}")
+            issues += bool(s["issues"])
+    print(f"{issues} simulation(s) with issues; details in {root / 'analysis.json'}")
+    sys.exit(1 if issues else 0)
 
 
 if __name__ == "__main__":

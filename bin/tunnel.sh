@@ -37,6 +37,8 @@ start() {
   local holder
   holder="$(port_pid "$LOCAL_PORT")"
   [ -z "$holder" ] || die "port $LOCAL_PORT is held by pid $holder but launch-system does not answer there; stop it first ($0 stop, or kill $holder)"
+  command -v aws >/dev/null 2>&1 || die "the AWS CLI (aws) is not installed; see README.md (AWS access)"
+  command -v session-manager-plugin >/dev/null 2>&1 || die "the AWS Session Manager plugin (session-manager-plugin) is not installed; see README.md (AWS access)"
 
   if ! aws sts get-caller-identity >/dev/null 2>&1; then
     if [ -t 0 ]; then

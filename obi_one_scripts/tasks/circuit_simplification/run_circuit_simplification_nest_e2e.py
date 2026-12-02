@@ -9,9 +9,11 @@ Stages:
    algorithm. Registers the campaign/config ``TaskConfig`` entities, a
    ``circuit_simplification__execution`` ``TaskActivity`` and the simplified ``Circuit``
    (SONATA-extension NEST format, ``target_simulator=NEST``).
-2. NEST simulation (``TaskType.circuit_simulation_nest_machine``). obi-one has no NEST
-   simulation-generation config yet, so the ``SimulationCampaign`` / ``Simulation`` /
-   ``SimulationGeneration`` entities are registered here directly, with a SONATA
+2. NEST simulation (``TaskType.circuit_simulation_nest_machine``). This script predates
+   obi-one's NEST simulation-generation config (for that, use
+   ``obi_one_scripts/campaigns/run_campaigns_via_ui.py --specs nest_campaigns``), so the
+   ``SimulationCampaign`` / ``Simulation`` / ``SimulationGeneration`` entities are
+   registered here directly, with a SONATA
    simulation config that replays Poisson spikes into every virtual population. A
    ``SimulationExecution`` activity is created and the task registers the spike report as a
    ``SimulationResult``.
@@ -31,7 +33,6 @@ import argparse
 import contextlib
 import json
 import logging
-import shutil
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -61,6 +62,7 @@ from obi_one.scientific.tasks.circuit_simplification.config import (
 )
 from obi_one.types import TaskType
 
+from obi_one_scripts.scripts.utils import clean_dir_if_exists
 from obi_one_scripts.scripts.paths import OUT_DIR
 
 L = logging.getLogger(__name__)
@@ -373,9 +375,7 @@ def main() -> None:
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO)
-    if OUTPUT_DIR.exists():
-        shutil.rmtree(OUTPUT_DIR)
-    OUTPUT_DIR.mkdir(parents=True)
+    clean_dir_if_exists(OUTPUT_DIR)  # keeps the previous run in <OUTPUT_DIR>.previous
 
     db_client = get_db_client()
     summary: dict = {}

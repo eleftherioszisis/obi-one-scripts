@@ -247,7 +247,7 @@ async function loadMeta() {
   const warn = document.getElementById("tokenWarn");
   if (!meta.access_token_present) {
     warn.style.display = "block";
-    warn.textContent = "ACCESS_TOKEN is missing. Runs will fail until you export it before starting the dashboard.";
+    warn.textContent = "No platform token: set ACCESS_TOKEN or ACCESS_TOKEN_FILE before starting the dashboard, or runs will fail.";
   } else {
     warn.style.display = "none";
   }

@@ -1,6 +1,4 @@
-import httpx
 import logging
-import webbrowser
 from obi_one.types import TaskType
 from entitysdk import models
 

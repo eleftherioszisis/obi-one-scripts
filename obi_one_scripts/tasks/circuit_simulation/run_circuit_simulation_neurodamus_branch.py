@@ -7,7 +7,6 @@ obi-one code the worker checks out, so it must submit a ``commit:<sha>`` ref for
 import logging
 import os
 
-import httpx
 from obi_one.core.info import Info
 from obi_one.core.scan_generation import GridScanGenerationTask
 from entitysdk import models
@@ -22,11 +21,11 @@ from obi_one.scientific.tasks.generate_simulations.config.neuron.neuron_circuit 
 from obi_one.types import TaskType
 
 from obi_one_scripts.scripts.paths import OUT_DIR
-from obi_one_scripts.scripts import utils
-from obi_one_scripts.scripts.utils import OBIClient, RemoteTaskManager
+from obi_one_scripts.scripts.utils import RemoteTaskManager
 
 OUTPUT_DIR = OUT_DIR / "circuit_simulation_neurodamus_branch/cloud"
-OBI_ONE_URL = os.environ.get("OBI_ONE_URL", "http://127.0.0.1:8101")
+# The branch service (bin/serve_branch.sh); RemoteTaskManager's "local" deployment reads it.
+OBI_ONE_URL = os.environ.setdefault("OBI_ONE_URL", "http://127.0.0.1:8101")
 
 # nbS1-HEX0-L1 extraction, 9 neurons.
 CIRCUIT_ID = "817b1b4d-a90c-439e-a482-e7bb143c94aa"
@@ -38,17 +37,6 @@ DOMAINS = {
     }
 }
 
-
-def get_obi_one_client(virtual_lab_id, project_id, deployment, token):
-    headers = {
-        "Authorization": f"Bearer {token}",
-        "virtual-lab-id": str(virtual_lab_id),
-        "project-id": str(project_id),
-    }
-    return OBIClient(httpx.Client(base_url=OBI_ONE_URL, headers=headers, timeout=60))
-
-
-utils.get_obi_one_client = get_obi_one_client
 
 
 def create_config(manager):

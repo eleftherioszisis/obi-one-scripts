@@ -36,3 +36,5 @@ include = ["obi_one_scripts*"]
 [tool.ruff]
 target-version = "py312"
 line-length = 100
+# Kept for reference only; it never ran (see legacy/README.md).
+extend-exclude = ["legacy/run_circuit_extraction_local.py"]

@@ -25,6 +25,7 @@ from obi_one.scientific.tasks.circuit_simplification.config import (
 )
 from obi_one.types import TaskType
 
+from obi_one_scripts.scripts.platform_token import access_token
 from obi_one_scripts.scripts.paths import OUT_DIR
 from obi_one_scripts.scripts.utils import RemoteTaskManager
 
@@ -33,7 +34,7 @@ OUTPUT_DIR = OUT_DIR / "circuit_simplification_nest/cloud"
 L = logging.getLogger(__name__)
 
 # Same paired-neuron staging circuit as run_circuit_simplification.py
-CIRCUIT_ID = "ed096991-4171-4cfc-b54e-756323fc62e7"
+CIRCUIT_ID = os.environ.get("CIRCUIT_ID", "ed096991-4171-4cfc-b54e-756323fc62e7")
 # NEST algorithms: adex_nest, lif_nest, izhikevich_nest, glif_nest, gif_nest
 ALGORITHM = os.environ.get("SIMPLIFICATION_ALGORITHM", "adex_nest")
 
@@ -219,9 +220,6 @@ def report_results(manager, config_id, summary: dict) -> dict:
 if __name__ == "__main__":
     logging.basicConfig(level=logging.DEBUG)
 
-    if "ACCESS_TOKEN" not in os.environ:
-        raise SystemExit("ACCESS_TOKEN must be set in the environment")
-
     manager = RemoteTaskManager(
         output_dir=OUTPUT_DIR,
         task_type=TaskType.circuit_simplification,
@@ -231,7 +229,8 @@ if __name__ == "__main__":
         db_deployment="staging",
         domains=DOMAINS,
     )
-    manager._token_manager = TokenFromFunction(lambda: os.environ["ACCESS_TOKEN"])
+    # entitycore calls with the platform token too (ACCESS_TOKEN or ACCESS_TOKEN_FILE)
+    manager._token_manager = TokenFromFunction(access_token)
 
     summary: dict = {
         "algorithm": ALGORITHM,

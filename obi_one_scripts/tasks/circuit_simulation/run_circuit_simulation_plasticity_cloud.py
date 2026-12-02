@@ -1,8 +1,5 @@
-import os
-import httpx
 import json
 import logging
-import webbrowser
 from obi_one.types import TaskType
 from entitysdk import models
 from entitysdk.types import AssetLabel, ContentType
@@ -31,6 +28,9 @@ domains = {
 
 OUTPUT_DIR = OUT_DIR / "plasticity"
 DATA_DIR = REPO_DATA_DIR / "input_spikes"
+# External input, not in the repository: the VPM and POm spike trains (vpm_spikes.h5,
+# pom_spikes.h5) replayed in this simulation. Put them there before running.
+INPUT_SPIKE_FILES = ("vpm_spikes.h5", "pom_spikes.h5")
 CIRCUIT_ID = "866e2e65-f565-49c2-86c3-f57f1ffce7ff"
 CIRCUIT_NAME="nbS1-O1-plastic"
 TEST_NAME = "Test plasticity sim v4"
@@ -325,6 +325,9 @@ def create_config(manager):
 
 
 if __name__ == "__main__":
+    for name in INPUT_SPIKE_FILES:
+        if not (DATA_DIR / name).exists():
+            raise SystemExit(f"Missing input {DATA_DIR / name}: this script needs the VPM/POm spike files in {DATA_DIR}.")
     logging.basicConfig(level=logging.DEBUG)
 
     # Consent for offline token, required for manager.run_task

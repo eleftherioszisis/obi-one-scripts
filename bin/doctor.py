@@ -31,6 +31,8 @@ OBI_ONE_DIR = Path(os.environ.get("OBI_ONE_DIR", REPO.parent / "obi-one")).resol
 OBI_ONE_PYTHON = Path(os.environ.get("OBI_ONE_PYTHON", OBI_ONE_DIR / ".venv/bin/python"))
 STATE_DIR = Path(os.environ.get("OBI_SCRIPTS_STATE", "/tmp/obi-one-scripts"))
 TUNNEL_URL = "https://127.0.0.1:4444/api/launch-system/version"
+LOCAL_SERVICES = ("http://127.0.0.1:8101", "http://127.0.0.1:8100")
+STAGING_SERVICE = "https://staging.cell-a.openbraininstitute.org/api/obi-one"
 LOCKED_PACKAGES = ("entitysdk", "libsonata", "pydantic", "fastapi")
 
 results: list[tuple[str, str, str]] = []
@@ -80,9 +82,11 @@ def check_scripts_env() -> None:
         return
     source = found["obi_one"].removesuffix("/obi_one/__init__.py")
     if "site-packages" in source:
-        report("OK", "scripts venv", f"{REPO}/.venv, obi-one {found['version']} (locked release)")
-    else:
-        report("OK", "scripts venv", f"{REPO}/.venv, obi-one from {source} (PYTHONPATH)")
+        report("OK", "scripts venv", f"{REPO}/.venv, obi-one {found['version']} (the release in uv.lock)")
+        return
+    head = run(["git", "-C", source, "log", "-1", "--format=%h %s"]).stdout.strip()
+    branch = run(["git", "-C", source, "branch", "--show-current"]).stdout.strip()
+    report("OK", "scripts venv", f"{REPO}/.venv, obi-one from {source} (PYTHONPATH) on {branch or 'detached'}: {head}")
 
 
 def check_service_checkout() -> None:
@@ -119,19 +123,46 @@ def check_service_checkout() -> None:
         report("OK", "service interpreter", f"{OBI_ONE_PYTHON} matches the checkout's uv.lock")
 
 
-def check_service(url: str) -> None:
-    status, detail = http_status(url.rstrip("/") + "/docs")
-    if status != 200:
-        report("FAIL", "service", f"{url} does not answer ({status or detail}); start it with bin/serve_branch.sh start <pin sha>")
+def service_url(url: str | None) -> str | None:
+    """The given URL, else the first local service that answers (branch service, then run-local)."""
+    if url:
+        return url
+    for candidate in LOCAL_SERVICES:
+        if http_status(candidate + "/docs")[0] == 200:
+            return candidate
+    return None
+
+
+def check_service(url: str | None) -> None:
+    found = service_url(url)
+    if found is None:
+        report("FAIL", "service", f"no obi-one service at {' or '.join(LOCAL_SERVICES)}: start one (bin/serve_branch.sh start <pin sha>, "
+               "or make run-local in the obi-one checkout). Scripts that use the deployed staging obi-one "
+               f"(obi_one_deployment='staging') need none: check it with OBI_ONE_URL={STAGING_SERVICE} make doctor")
         return
-    port = url.rsplit(":", 1)[-1].strip("/")
+    status, detail = http_status(found.rstrip("/") + "/docs")
+    if status != 200:
+        report("FAIL", "service", f"{found} does not answer ({status or detail})")
+        return
+    if not found.startswith("http://127.0.0.1"):
+        report("OK", "service", f"{found} answers (deployed obi-one: jobs run its release)")
+        return
+    port = found.rsplit(":", 1)[-1].strip("/")
     ref = STATE_DIR / f"service-{port}.ref"
-    if ref.exists():
-        values = dict(line.split("=", 1) for line in ref.read_text().splitlines() if "=" in line)
-        report("OK", "service", f"{url} serves {values.get('code_dir')} @ {values.get('code_head', '')[:8]}, "
-               f"jobs run commit:{values.get('launch_commit')}")
+    if not ref.exists():
+        report("WARN", "service", f"{found} answers, but was not started by bin/serve_branch.sh (e.g. make run-local): it serves "
+               "its checkout's code and jobs run the last release tag")
+        return
+    values = dict(line.split("=", 1) for line in ref.read_text().splitlines() if "=" in line)
+    code_dir, head, pin = values.get("code_dir", ""), values.get("code_head", ""), values.get("launch_commit", "")
+    detail = f"{found} serves {code_dir} @ {head[:8]}, jobs run commit:{pin}"
+    parent = run(["git", "-C", code_dir, "rev-parse", f"{pin}^"]).stdout.strip()
+    current = run(["git", "-C", code_dir, "rev-parse", "HEAD"]).stdout.strip()
+    if head not in {parent, pin} or current != head:
+        report("WARN", "service", f"{detail}; but the pin was made from {parent[:8]} and the checkout is now at {current[:8]}: "
+               "the service serves different code than the workers run (restart it on the feature commit)")
     else:
-        report("WARN", "service", f"{url} answers, but was not started by bin/serve_branch.sh, so the commit its jobs run is unknown")
+        report("OK", "service", detail)
 
 
 def check_tunnel() -> None:
@@ -167,11 +198,12 @@ def check_platform_token() -> None:
 
 
 def check_obi_auth() -> None:
-    if not OBI_ONE_PYTHON.exists():
+    python = REPO / ".venv/bin/python"
+    if not python.exists():
         return
     try:
         result = run(
-            [str(OBI_ONE_PYTHON), "-c", "from obi_auth import get_token; print(len(get_token(environment='staging')))"],
+            [str(python), "-c", "from obi_auth import get_token; print(len(get_token(environment='staging')))"],
             timeout=45,
         )
     except subprocess.TimeoutExpired:
@@ -185,7 +217,7 @@ def check_obi_auth() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--url", default=os.environ.get("OBI_ONE_URL", "http://127.0.0.1:8101"))
+    parser.add_argument("--url", default=os.environ.get("OBI_ONE_URL"), help="The obi-one service the scripts use (default: OBI_ONE_URL, else the first of :8101 and :8100 that answers).")
     args = parser.parse_args()
     check_scripts_env()
     check_service_checkout()

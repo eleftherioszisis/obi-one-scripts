@@ -9,57 +9,135 @@ obi_launch.CampaignSpec]``. For each campaign this script:
 3. launches each Simulation through the service as ``spec.task_type``, checking that it resolves
    to ``spec.expected_task_type``, and downloads the results.
 
-Everything is recorded in ``<out>/<tag>/summary.json``; a rerun only redoes the named campaigns.
-Failed or skipped launches can be retried with ``campaigns/relaunch_failed_simulations.py <out>/<tag>``.
+Everything is recorded in ``<out>/<tag>/summary.json``, which is rewritten after every
+submission and every finished job, so an interrupted run loses nothing. A rerun regenerates the
+named campaigns (new entities); to retry or resume launches, use
+``obi_one_scripts/campaigns/relaunch_failed_simulations.py <out>/<tag>`` instead, which follows
+jobs that are still running rather than launching them twice.
+
+Exits 1 unless every campaign is ok (the summary's final ``ok=`` lines say which are not).
 
 Usage::
 
-    uv run obi_one_scripts/campaigns/run_campaigns_via_ui.py --specs nest_campaigns --circuit-id <uuid> \
-        --staged-circuit out/.../circuit_config.json --tag 1n [--campaigns a b] [--generate-only]
+    uv run obi_one_scripts/campaigns/run_campaigns_via_ui.py --specs nest_campaigns \
+        --circuit-id <uuid> --stage --tag 1n [--campaigns a b] [--generate-only]
 """
 
 import argparse
 import importlib
 import json
 import logging
+import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from uuid import UUID
 
 from entitysdk import models
+from entitysdk.staging.circuit import stage_circuit
 
-from obi_one_scripts.scripts.paths import OUT_DIR
 from obi_one_scripts.scripts import obi_launch
+from obi_one_scripts.scripts.paths import OUT_DIR
 
 L = logging.getLogger("campaigns")
 
 OUT_ROOT = OUT_DIR / "campaigns"
 
 
-def launch_simulation(db_client, sim_row: dict, spec_row: dict) -> dict:
+class Summary:
+    """``summary.json``, saved atomically and from any thread."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.data: dict = json.loads(path.read_text()) if path.exists() else {}
+        self._lock = threading.Lock()
+
+    def save(self) -> None:
+        with self._lock:
+            tmp = self.path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(self.data, indent=2, default=str))
+            tmp.replace(self.path)
+
+
+def _download(db_client, sim_row: dict) -> None:
+    job = sim_row["job"]
+    job["execution"] = obi_launch.download_result(
+        db_client, UUID(job["activity_id"]), Path(sim_row["dir"]) / "results"
+    )
+    job.pop("error", None)
+    job.pop("resumable", None)
+
+
+def _record_failure(sim_row: dict, error: Exception) -> None:
+    job = sim_row.setdefault("job", {})
+    job["error"] = f"{type(error).__name__}: {error}"
+    job["resumable"] = isinstance(error, obi_launch.JobFollowError)
+
+
+def launch_simulation(db_client, sim_row: dict, spec_row: dict, save) -> None:
+    """Launch one Simulation, recording the job as soon as it is submitted and when it ends."""
     sim_dir = Path(sim_row["dir"])
+
+    def submitted(submission: dict) -> None:
+        sim_row["job"] = {**submission, "status": "submitted"}
+        save()
+
     try:
         job = obi_launch.launch_and_wait(
             spec_row["task_type"],
             sim_row["id"],
             sim_dir / "job.log",
             expected_task_type=spec_row["expected_task_type"],
+            on_submitted=submitted,
         )
-    except RuntimeError as error:
-        return {"error": str(error)}
-    job["execution"] = obi_launch.download_result(
-        db_client, UUID(job["activity_id"]), sim_dir / "results"
-    )
-    return job
-
-
-def launch_all(db_client, rows: list[tuple[dict, dict]], workers: int) -> None:
-    """Launch (sim_row, campaign_row) pairs in parallel, storing each job in its sim_row."""
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        jobs = list(pool.map(lambda pair: launch_simulation(db_client, *pair), rows))
-    for (sim_row, _), job in zip(rows, jobs, strict=True):
         sim_row["job"] = job
+        _download(db_client, sim_row)
+    except Exception as error:  # noqa: BLE001 - one simulation must not end the others
+        _record_failure(sim_row, error)
+    save()
+
+
+def resume_simulation(db_client, sim_row: dict, spec_row: dict, save) -> str:
+    """Finish what a previous run left: follow, download, or relaunch. Returns what was done."""
+    job = sim_row.get("job") or {}
+    if not job.get("job_id"):
+        launch_simulation(db_client, sim_row, spec_row, save)
+        return "launched"
+    if "error" not in job and job.get("status") == "done":
+        if not (Path(sim_row["dir"]) / "results").exists():
+            try:
+                _download(db_client, sim_row)
+            except Exception as error:  # noqa: BLE001
+                _record_failure(sim_row, error)
+            save()
+            return "downloaded"
+        return "nothing to do"
+    try:
+        state = obi_launch.job_status(job["job_id"])["status"]
+    except Exception as error:  # noqa: BLE001
+        _record_failure(sim_row, error)
+        sim_row["job"]["resumable"] = True
+        save()
+        return f"could not get the status of job {job['job_id']}"
+    if state in obi_launch.ACTIVE_JOB_STATES or state == "done":
+        try:
+            obi_launch.follow(job["job_id"], Path(sim_row["dir"]) / "job.log",
+                              activity_id=job.get("activity_id"))
+            sim_row["job"]["status"] = "done"
+            _download(db_client, sim_row)
+        except Exception as error:  # noqa: BLE001
+            _record_failure(sim_row, error)
+        save()
+        return f"followed job {job['job_id']} ({state})"
+    launch_simulation(db_client, sim_row, spec_row, save)
+    return f"relaunched (job {job['job_id']} ended {state!r})"
+
+
+def run_parallel(function, rows: list[tuple[dict, dict]], workers: int) -> list:
+    """Run function(sim_row, campaign_row) for every pair, *workers* at a time."""
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(lambda pair: function(*pair), rows))
 
 
 def campaign_ok(row: dict) -> bool:
@@ -69,7 +147,25 @@ def campaign_ok(row: dict) -> bool:
         return False
     if row.get("generate_only"):
         return True
-    return all("job" in s and "error" not in s["job"] for s in row["simulations"])
+    return all(
+        "error" not in s.get("job", {"error": "never launched"}) and s["job"].get("status") == "done"
+        for s in row["simulations"]
+    )
+
+
+def report(summary: Summary, names: list[str]) -> bool:
+    """Set and log each campaign's ``ok``; True when all are ok."""
+    for name in names:
+        summary.data[name]["ok"] = campaign_ok(summary.data[name])
+    summary.save()
+    for name in names:
+        row = summary.data[name]
+        L.info("%-32s ok=%s generate=%s", name, row["ok"], row["generate_status"])
+        for sim in row.get("simulations", []):
+            if "error" in sim.get("job", {}):
+                L.info("    %s: %s", sim.get("name"), sim["job"]["error"][:200])
+    L.info("Summary: %s", summary.path)
+    return all(summary.data[name]["ok"] for name in names)
 
 
 def generate_campaign(db_client, name: str, spec, out: Path) -> dict:
@@ -110,11 +206,24 @@ def generate_campaign(db_client, name: str, spec, out: Path) -> dict:
     return row
 
 
+def staged_circuit_for(db_client, circuit_id: str, root: Path) -> Path:
+    """Stage the circuit into ``<root>/circuit`` (reused when already there)."""
+    config = root / "circuit" / "circuit_config.json"
+    if config.exists():
+        L.info("Using the circuit staged in %s", config.parent)
+        return config
+    circuit = db_client.get_entity(entity_id=circuit_id, entity_type=models.Circuit)
+    L.info("Staging circuit %s (%s) into %s", circuit_id, circuit.name, config.parent)
+    return Path(stage_circuit(db_client, model=circuit, output_dir=config.parent))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--specs", required=True, help="Spec module: a module of obi_one_scripts.campaigns (e.g. nest_campaigns) or a dotted module path.")
     parser.add_argument("--circuit-id", required=True)
-    parser.add_argument("--staged-circuit", type=Path, help="Local staged circuit_config.json.")
+    staging = parser.add_mutually_exclusive_group()
+    staging.add_argument("--staged-circuit", type=Path, help="A local staged circuit_config.json of the circuit.")
+    staging.add_argument("--stage", action="store_true", help="Stage the circuit into <out>/<tag>/circuit/ (reused when there) and pass it to the specs.")
     parser.add_argument("--tag", required=True, help="Output subdirectory, e.g. the circuit.")
     parser.add_argument("--out", type=Path, default=OUT_ROOT)
     parser.add_argument("--campaigns", nargs="*", help="Campaign names (default: all).")
@@ -128,33 +237,29 @@ def main() -> None:
     root.mkdir(parents=True, exist_ok=True)
 
     db_client = obi_launch.get_db_client()
+    staged = staged_circuit_for(db_client, args.circuit_id, root) if args.stage else args.staged_circuit
     # A bare name is a module of this package (e.g. nest_campaigns); a dotted one is used as is.
     module = args.specs if "." in args.specs else f"obi_one_scripts.campaigns.{args.specs}"
-    specs = importlib.import_module(module).build(args.circuit_id, args.staged_circuit)
+    specs = importlib.import_module(module).build(args.circuit_id, staged)
     names = args.campaigns or list(specs)
     unknown = sorted(set(names) - set(specs))
     if unknown:
         parser.error(f"unknown campaigns {unknown}; known: {sorted(specs)}")
 
-    summary_path = root / "summary.json"
-    summary = json.loads(summary_path.read_text()) if summary_path.exists() else {}
+    summary = Summary(root / "summary.json")
     for name in names:
-        summary[name] = generate_campaign(db_client, name, specs[name], root / name)
-        summary[name]["generate_only"] = args.generate_only
-        summary_path.write_text(json.dumps(summary, indent=2, default=str))
+        summary.data[name] = generate_campaign(db_client, name, specs[name], root / name)
+        summary.data[name]["generate_only"] = args.generate_only
+        summary.save()
 
     if not args.generate_only:
-        pairs = [(s, summary[n]) for n in names for s in summary[n]["simulations"]]
+        pairs = [(s, summary.data[n]) for n in names for s in summary.data[n]["simulations"]]
         L.info("Launching %d simulations", len(pairs))
-        launch_all(db_client, pairs, args.workers)
+        run_parallel(
+            lambda sim, row: launch_simulation(db_client, sim, row, summary.save), pairs, args.workers
+        )
 
-    for name in names:
-        summary[name]["ok"] = campaign_ok(summary[name])
-    summary_path.write_text(json.dumps(summary, indent=2, default=str))
-    for name in names:
-        row = summary[name]
-        L.info("%-32s ok=%s generate=%s", name, row["ok"], row["generate_status"])
-    L.info("Summary: %s", summary_path)
+    sys.exit(0 if report(summary, names) else 1)
 
 
 if __name__ == "__main__":

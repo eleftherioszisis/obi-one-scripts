@@ -11,8 +11,8 @@ Scripts and tools to launch [obi-one](https://github.com/openbraininstitute/obi-
 | `obi_one_scripts/tasks/<task>/` | Task launch scripts, `run_*.py`: `circuit_extraction`, `circuit_simplification`, `circuit_simulation`, `emodel`, `ion_channel_modeling`, `single_neuron_simulation`, `morphology`, `em_synapse_mapping`, `extracellular_recording` |
 | `obi_one_scripts/campaigns/` | `run_campaigns_via_ui.py` (generate campaigns through the UI endpoint and launch them), `relaunch_failed_simulations.py`, NEST specs and result checks |
 | `obi_one_scripts/tools/` | `cloud_dashboard.py`, a local web page to start and watch task scripts |
-| `bin/` | Command-line tools: `doctor.py` (preflight), `tunnel.sh`, `serve_branch.sh`, `make_branch_pin.sh`, `cleanup_branch_pins.sh`, `serve_obi_one_branch.py` |
-| `data/` | Input files used by some scripts (e.g. `data/input_spikes/` for `run_circuit_simulation_plasticity_cloud.py`) |
+| `bin/` | Command-line tools: `doctor.py` (preflight), `launch.py` and `job.py` (launch a config, inspect or follow a job), `tunnel.sh`, `serve_branch.sh`, `make_branch_pin.sh`, `cleanup_branch_pins.sh`, `serve_obi_one_branch.py` |
+| `data/` | Input files used by some scripts |
 | `legacy/` | Files no script uses any more (see [legacy/README.md](legacy/README.md)) |
 | `out/` | Outputs of every script (git-ignored) |
 
@@ -24,7 +24,7 @@ Requires [uv](https://docs.astral.sh/uv/). Clone the repository, then:
 ```
 make install
 ```
-This creates `.venv` with the dependencies pinned in `uv.lock`, including obi-one from PyPI. Scripts then run with `uv run <script>.py`. `make install-emodel` also installs obi-one's `emodel` extra, which only `run_emodel_optimization.py` needs. `make help` lists the other targets (`compile-deps`, `upgrade-deps`, `doctor`, `lint`, `format`).
+This creates `.venv` with the dependencies pinned in `uv.lock`, including obi-one from PyPI. Scripts then run with `uv run <script>.py`. `make install-emodel` also installs obi-one's `emodel` extra, which only `run_emodel_optimization.py` needs. `make help` lists the other targets (`compile-deps`, `upgrade-deps`, `doctor`, `lint`, `format`, `clean`).
 
 ### 2. obi-one (only to run a local obi-one service)
 
@@ -87,47 +87,55 @@ Run the commands from this repository.
    ```
    bin/tunnel.sh start      # also: bin/tunnel.sh status, bin/tunnel.sh stop
    ```
-3. **Service.** For released obi-one code, run it in `../obi-one`; it serves `http://127.0.0.1:8100`:
+3. **Service.** Scripts launch through an obi-one service, chosen by `OBI_ONE_URL`:
+
+   | Service | URL | Jobs run |
+   |---|---|---|
+   | `bin/serve_branch.sh start <PIN_COMMIT>` | `http://127.0.0.1:8101` | an obi-one branch (see [Testing an obi-one branch](#testing-an-obi-one-branch)) |
+   | `make run-local` in an obi-one checkout | `http://127.0.0.1:8100` | the last release tag (the service itself runs the checkout's code) |
+   | deployed staging, nothing to start | `https://staging.cell-a.openbraininstitute.org/api/obi-one` | its release |
+
+   Scripts whose `RemoteTaskManager` has `obi_one_deployment="staging"` use the deployed one. `make doctor` checks `OBI_ONE_URL`, else the first of :8101 and :8100 that answers.
+4. **Platform token.** Copy it from a staging UI login into a file only you can read (it lasts about an hour):
    ```
-   make run-local
+   read -rs T && umask 077 && printf '%s' "$T" > /tmp/obi_access_token && unset T
+   export ACCESS_TOKEN_FILE=/tmp/obi_access_token     # or: export ACCESS_TOKEN='<token>'
    ```
-   To test an obi-one branch instead, see [Testing an obi-one branch](#testing-an-obi-one-branch).
-4. **Platform token.** Copy it from a staging UI login, and either export it or put it in a file:
-   ```
-   export ACCESS_TOKEN='<token>'
-   # or
-   umask 077; printf '%s' '<token>' > /tmp/obi_access_token
-   export ACCESS_TOKEN_FILE=/tmp/obi_access_token
-   ```
-   It lasts about an hour. An `obi_auth` token does not work here: launch-system rejects it with `token_not_found`. `make doctor` shows which token is set and how long it has left.
+   An `obi_auth` token does not work here: launch-system rejects it with `token_not_found`. `make doctor` shows which token is set and how long it has left. The file is read on every request, so a token can be replaced while a run is waiting on a job.
 5. **Run a script:**
    ```
    uv run obi_one_scripts/tasks/circuit_extraction/run_circuit_extraction_cloud.py
    ```
+   To launch a config that already exists, or look at a job:
+   ```
+   uv run bin/launch.py <task_type> <config_id> [--expect <resolved task_type>]
+   uv run bin/job.py status|logs|follow <job_id>
+   ```
 
-Scripts use the staging test virtual lab and project (`LAB_ID_STAGING_TEST`, `PROJECT_ID_STAGING_TEST` from obi-one) and write to `out/<task>/`. Task types and their launch definitions are in obi-one's [`app/mappings.py`](https://github.com/openbraininstitute/obi-one/blob/main/app/mappings.py).
+Scripts use the staging test virtual lab and project (`LAB_ID_STAGING_TEST`, `PROJECT_ID_STAGING_TEST` from obi-one) and write to `out/<task>/`; a script's previous outputs are kept in `out/<task>/<dir>.previous`. Task types and their launch definitions are in obi-one's [`app/mappings.py`](https://github.com/openbraininstitute/obi-one/blob/main/app/mappings.py). `run_circuit_simulation_plasticity_cloud.py` needs VPM/POm spike files (`vpm_spikes.h5`, `pom_spikes.h5`) in `data/input_spikes/`, which are not in the repository.
 
 ### With unreleased obi-one code
 
-Scripts use the obi-one release locked in `uv.lock`. To build configs with code that is not released yet (e.g. a new ScanConfig of an obi-one branch), put that checkout first on the path:
+Scripts use the obi-one release locked in `uv.lock`. To build configs with code that is not released yet (e.g. a new ScanConfig of an obi-one branch), put the checkout of that branch first on the path:
 ```
-PYTHONPATH=../obi-one uv run obi_one_scripts/campaigns/run_campaigns_via_ui.py ...
+PYTHONPATH=/abs/path/to/obi-one uv run obi_one_scripts/campaigns/run_campaigns_via_ui.py ...
 ```
-`make doctor` shows which obi-one the scripts import.
+`make doctor` shows which obi-one the scripts import, and its branch. A checkout on another branch would replace the release with that branch's code.
 
 ## Testing an obi-one branch
 
 The cloud worker installs obi-one from the task's `launch_scripts/.../dependencies/*.txt`, which pins the last release. To run branch code on the worker:
 
 ```
-bin/make_branch_pin.sh <feature-commit-sha>     # pushes tmp/e2e-<sha>; prints PIN_COMMIT=<sha>
+git -C ../obi-one rev-parse HEAD                # the full sha of the pushed feature commit
+bin/make_branch_pin.sh <feature-commit-sha>     # pushes tmp/e2e-<sha> to obi-one; prints PIN_COMMIT=<sha>
 bin/serve_branch.sh start <PIN_COMMIT>          # serves ../obi-one on :8101; jobs run the pin commit
 uv run obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nest_branch.py
 bin/serve_branch.sh stop
-bin/cleanup_branch_pins.sh                      # list the pin branches; --yes <branch> deletes one
+bin/cleanup_branch_pins.sh                      # list the pin branches; --yes <branch>... deletes them
 ```
 
-Check out the feature branch in `../obi-one` first, or point `OBI_ONE_DIR` at a checkout of it (with `OBI_ONE_PYTHON` set to an interpreter that has obi-one's service dependencies). The service runs from that checkout with its own venv. The pin commit only edits the dependency files, and is never pushed to the feature branch. If the scripts need the branch's code too, add `PYTHONPATH=../obi-one` as above.
+The pin branch lives in the shared obi-one repository: push and delete it deliberately. Check out the feature commit in `../obi-one` first, or point `OBI_ONE_DIR` at a checkout of it (with `OBI_ONE_PYTHON` set to an interpreter that has obi-one's service dependencies); `serve_branch.sh` warns when the checkout is not at the commit the pin was made from. The pin commit only edits the dependency files, and is never pushed to the feature branch. If the scripts need the branch's code too, add `PYTHONPATH` as above.
 
 ## Simulation campaigns through the UI endpoint
 
@@ -135,10 +143,14 @@ Check out the feature branch in `../obi-one` first, or point `OBI_ONE_DIR` at a 
 
 ```
 uv run obi_one_scripts/campaigns/run_campaigns_via_ui.py --specs nest_campaigns \
-  --circuit-id <uuid> --staged-circuit <circuit_config.json> --tag <name>
+  --circuit-id <uuid> --stage --tag <name>
 uv run obi_one_scripts/campaigns/relaunch_failed_simulations.py out/campaigns/<name>
-uv run obi_one_scripts/campaigns/analyze_nest_campaign_results.py out/campaigns/<name> <circuit_config.json>
+uv run obi_one_scripts/campaigns/analyze_nest_campaign_results.py out/campaigns/<name>
 ```
+
+- `--stage` downloads the circuit into `out/campaigns/<name>/circuit/` (or pass `--staged-circuit <circuit_config.json>`). Staging has two NEST circuits that `nest_campaigns` works with: `a4c9abd2-ecb0-4695-bae0-03721bb2b24a` (1 neuron) and `9f13514f-13ff-4b96-8851-c8ebfd37a94f` (8 neurons). `run_circuit_simplification_nest.py` (with `CIRCUIT_ID=<NEURON circuit>`) makes new ones.
+- `summary.json` is updated after every submission and finished job. The scripts exit 1 unless every campaign is ok.
+- To finish an interrupted or partly failed run, use `relaunch_failed_simulations.py`: it follows jobs that are still running instead of launching them twice.
 
 ## Dependencies
 
@@ -146,4 +158,4 @@ uv run obi_one_scripts/campaigns/analyze_nest_campaign_results.py out/campaigns/
 
 ## Troubleshooting
 
-A launch that fails with `500 Failed to submit task job` carries launch-system's reason in the service log (`/tmp/obi-one-scripts/service-<port>.log` for `bin/serve_branch.sh`), after `Job submission failed!`. See the table in [AGENTS.md](AGENTS.md#diagnosing-failures) for the common causes.
+A launch that fails with `500 Failed to submit task job` carries launch-system's reason in the service log, after `Job submission failed!`; the scripts include it in their error for a service started by `bin/serve_branch.sh` (`/tmp/obi-one-scripts/service-<port>.log`), and for `make run-local` it is in that terminal. See the table in [AGENTS.md](AGENTS.md#diagnosing-failures) for the common causes.

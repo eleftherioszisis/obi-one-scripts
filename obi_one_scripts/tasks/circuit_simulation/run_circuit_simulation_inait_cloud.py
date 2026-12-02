@@ -1,7 +1,5 @@
-import httpx
 import json
 import logging
-import webbrowser
 from obi_one.types import TaskType
 from entitysdk import models
 from entitysdk.types import AssetLabel, ContentType

@@ -7,7 +7,6 @@ in obi-one (Task 2: ``EModelOptimizationScanConfig`` with entity inputs on
 """
 
 import logging
-import os
 import obi_auth
 
 import obi_one as obi
@@ -310,11 +309,6 @@ if __name__ == "__main__":
     else:
         config_id = CONFIG_ID
         L.info("Using existing config_id: %s", config_id)
-
-    if "ACCESS_TOKEN" not in os.environ:
-        L.warning(
-            "ACCESS_TOKEN is not set; export a staging platform token before launch."
-        )
 
     manager.run_task(
         config_id=config_id,

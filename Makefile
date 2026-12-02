@@ -1,4 +1,4 @@
-.PHONY: help install install-emodel compile-deps upgrade-deps doctor lint format
+.PHONY: help install install-emodel compile-deps upgrade-deps doctor lint format clean
 
 help:  ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -15,11 +15,14 @@ compile-deps:  ## Create or update the lock file, without upgrading the dependen
 upgrade-deps:  ## Update the lock file to the latest versions of the dependencies
 	uv lock --upgrade
 
-doctor:  ## Check everything a cloud launch needs
+doctor:  ## Check everything a cloud launch needs (OBI_ONE_URL=... to check another service)
 	uv run bin/doctor.py
 
-lint:  ## Lint (pyflakes errors only; the older task scripts are not yet clean beyond that)
+lint:  ## Lint (pyflakes and syntax errors)
 	uv run ruff check --select F,E9 .
 
 format:  ## Format files given as FILES=..., e.g. make format FILES=obi_one_scripts/scripts/obi_launch.py
 	uv run ruff format $(FILES)
+
+clean:  ## Remove Python caches (e.g. left over from older layouts)
+	find . -path ./.venv -prune -o -name __pycache__ -type d -print -exec rm -rf {} +

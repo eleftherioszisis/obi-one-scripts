@@ -1,26 +1,42 @@
-from uuid import UUID
-import json
-import shutil
-import logging
-from time import sleep
-from functools import partial
-from datetime import datetime, UTC
-from obi_auth import get_token
-from obi_one_scripts.scripts.platform_token import access_token
-from pydantic import BaseModel
+"""``RemoteTaskManager`` and HTTP clients for obi-one, launch-system and entitycore.
 
-import httpx
+The obi-one service of a ``"local"`` deployment is ``OBI_ONE_URL`` (default
+http://127.0.0.1:8100, ``make run-local``; ``bin/serve_branch.sh`` serves on 8101). obi-one
+calls read the platform token again on every request (``ACCESS_TOKEN`` or ``ACCESS_TOKEN_FILE``,
+see ``platform_token``), so a long run survives a token being replaced.
+"""
+
+import json
+import logging
+import os
+import shutil
+from datetime import UTC, datetime
+from functools import partial
+from pathlib import Path
+from time import sleep
+from uuid import UUID
+
 import entitysdk
-from entitysdk.token_manager import TokenManager, TokenFromFunction
-from rich import print
-from enum import StrEnum, auto
+import httpx
+from entitysdk.token_manager import TokenFromFunction, TokenManager
+from obi_auth import get_token
+from pydantic import BaseModel
+from rich.console import Console
+
+from obi_one import LAB_ID_STAGING_TEST, PROJECT_ID_STAGING_TEST
+from obi_one_scripts.scripts import obi_launch
+from obi_one_scripts.scripts.platform_token import access_token
 
 L = logging.getLogger(__name__)
 
+# Job logs contain `[...]` and `:name:` (e.g. WARNING:x:), which rich would read as markup and
+# emoji codes; print them as plain text.
+CONSOLE = Console(markup=False, highlight=False, emoji=False)
+
 DEFAULT_DOMAINS = {
     "cell_a": {
-        "virtual_lab_id": "594fd60d-7a38-436f-939d-500feaa13bba",
-        "project_id": "54aa306a-b7db-4087-82ec-c6dec1617df4",
+        "virtual_lab_id": LAB_ID_STAGING_TEST,
+        "project_id": PROJECT_ID_STAGING_TEST,
     },
     "cell_b": {
         "virtual_lab_id": "47280b42-f521-4343-adda-8a2aef504f0c",
@@ -29,24 +45,29 @@ DEFAULT_DOMAINS = {
 }
 
 
+def obi_one_url(deployment: str) -> str:
+    return {
+        "local": os.environ.get("OBI_ONE_URL", "http://127.0.0.1:8100"),
+        "staging": "https://staging.cell-a.openbraininstitute.org/api/obi-one",
+    }[deployment]
+
+
 class TaskInfo(BaseModel):
     job_id: UUID
     activity_id: UUID
 
 
 def clean_dir_if_exists(path):
-
+    """Start *path* empty, keeping the previous run's outputs in ``<path>.previous``."""
+    path = Path(path)
     if path.exists():
-        shutil.rmtree(path)
-
+        previous = path.with_name(path.name + ".previous")
+        if previous.exists():
+            shutil.rmtree(previous)
+        path.rename(previous)
+        L.warning("Moved the previous outputs of %s to %s", path, previous)
     path.mkdir(parents=True)
-
     return path
-
-
-class TokenMode(StrEnum):
-    access_token_platform = auto()
-    access_token_keycloak = auto()
 
 
 class RemoteTaskManager:
@@ -66,17 +87,12 @@ class RemoteTaskManager:
         self._virtual_lab_id = data["virtual_lab_id"]
         self._project_id = data["project_id"]
 
-        # from the platform, needed for auth-manager dependent services
-        # like launch_system / obi_one (ACCESS_TOKEN or ACCESS_TOKEN_FILE, see platform_token)
-        self._token = token if token else access_token()
+        # From the platform, for obi-one and launch-system. Read on every request unless given.
+        self._token = token
+        access_token()  # fail now, not after the config was registered, if there is none
 
         # from obi_auth, for long lasting operations as it refreshes the token
-        self._token_manager = TokenFromFunction(
-            partial(
-                get_token,
-                environment=db_deployment,
-            ),
-        )
+        self._token_manager = TokenFromFunction(partial(get_token, environment=db_deployment))
 
         self.output_dir = clean_dir_if_exists(output_dir)
         self._task_type = task_type
@@ -85,14 +101,20 @@ class RemoteTaskManager:
         self._db_deployment = db_deployment
         self._domains = domains
 
+    def _headers(self) -> dict:
+        return {
+            "Authorization": f"Bearer {self._token or access_token()}",
+            "virtual-lab-id": str(self._virtual_lab_id),
+            "project-id": str(self._project_id),
+        }
+
+    @property
+    def obi_one_url(self) -> str:
+        return obi_one_url(self._obi_one_deployment)
+
     @property
     def obi_one_client(self):
-        return get_obi_one_client(
-            virtual_lab_id=self._virtual_lab_id,
-            project_id=self._project_id,
-            deployment=self._obi_one_deployment,
-            token=self._token,
-        )
+        return OBIClient(httpx.Client(base_url=self.obi_one_url, timeout=300), self._headers)
 
     @property
     def launch_system_client(self):
@@ -119,13 +141,13 @@ class RemoteTaskManager:
         )
 
     def submit_task(self, *, config_id) -> TaskInfo:
-        data = self.obi_one_client.launch_task(
-            task_type=self._task_type, config_id=config_id
-        )
-        L.info("Job succefully submitted: %s", data)
+        data = self.obi_one_client.launch_task(task_type=self._task_type, config_id=config_id)
+        L.info("Job submitted: %s", data)
         return TaskInfo.model_validate(data)
 
-    def monitor_task(self, task: TaskInfo, check_mode: str, **kwargs) -> None:
+    def monitor_task(self, task: TaskInfo, check_mode: str, **kwargs) -> dict | None:
+        """Follow the job. ``"obi-one"`` (recommended) polls quietly, saves the job's logs to
+        ``<output_dir>/job.log`` and prints their tail; it raises unless the job ends ``done``."""
         match check_mode:
             case "stream":
                 self.launch_system_client.pprint_messages(task.job_id)
@@ -137,45 +159,53 @@ class RemoteTaskManager:
             case "job":
                 while True:
                     job = self.launch_system_client.get_job(task.job_id)
-                    print(f"STATUS: {job['status']}")
-                    if logs := job["logs"]:
-                        print_messages(logs=logs["stream"])
-                    if job["status"] in {"created", "pending", "running"}:
-                        sleep(2)
-                    else:
-                        break
+                    CONSOLE.print(f"STATUS: {job['status']}")
+                    if job["status"] not in obi_launch.ACTIVE_JOB_STATES:
+                        if logs := job["logs"]:
+                            print_messages(logs=logs["stream"])
+                        return job
+                    sleep(10)
             case "obi-one":
-                while True:
-                    job = self.obi_one_client.get_task(task.job_id)
-                    print(f"STATUS: {job['status']}")
-                    if logs := job["logs"]:
-                        print_messages(logs=logs["stream"])
-                    if job["status"] in {"created", "pending", "running"}:
-                        sleep(2)
-                    else:
-                        break
+                job = obi_launch.follow(
+                    str(task.job_id),
+                    self.output_dir / "job.log",
+                    activity_id=str(task.activity_id),
+                    base_url=self.obi_one_url,
+                    headers=self._headers,
+                )
+                print("\n".join(obi_launch.job_log_lines(job)[-40:]))
+                return job
+            case _:
+                raise ValueError(f"unknown check_mode {check_mode!r}")
+        return None
 
-    def run_task(self, *, config_id, check_mode: str, **kwargs):
+    def run_task(self, *, config_id, check_mode: str = "obi-one", **kwargs):
         task = self.submit_task(config_id=config_id)
-        L.info("Task succefully submitted: %s", task)
-        self.monitor_task(task=task, check_mode=check_mode, **kwargs)
+        return self.monitor_task(task=task, check_mode=check_mode, **kwargs)
 
 
 class OBIClient:
-    def __init__(self, http_client):
+    def __init__(self, http_client, headers=None):
         self._http_client = http_client
+        self._headers = headers or obi_launch.obi_one_headers
 
     def launch_task(self, task_type: str, config_id: str):
-        payload = {"task_type": task_type, "config_id": str(config_id)}
-        return (
-            self._http_client.post("/declared/task/launch", json=payload, timeout=300.0)
-            .raise_for_status()
-            .json()
+        payload = {"task_type": str(task_type), "config_id": str(config_id)}
+        response = self._http_client.post(
+            "/declared/task/launch", json=payload, headers=self._headers(), timeout=300.0
         )
+        if response.is_error:
+            msg = f"/declared/task/launch failed {response.status_code}: {response.text}"
+            if response.status_code >= 500:
+                msg += f"\nService log: {obi_launch.service_log_hint(str(self._http_client.base_url))}"
+            raise RuntimeError(msg)
+        return response.json()
 
     def get_task(self, job_id) -> dict:
         return (
-            self._http_client.get(f"/declared/task/{job_id}").raise_for_status().json()
+            self._http_client.get(f"/declared/task/{job_id}", headers=self._headers())
+            .raise_for_status()
+            .json()
         )
 
 
@@ -208,57 +238,50 @@ class LaunchClient:
             "GET",
             url=f"/job/{job_id}/stream",
             headers={"Authorization": f"Bearer {token}"},
-            timeout=httpx.Timeout(
-                connect=10.0,
-                read=None,
-                write=10.0,
-                pool=60.0,
-            ),
+            timeout=httpx.Timeout(connect=10.0, read=None, write=10.0, pool=60.0),
         ) as response:
             response.raise_for_status()
             for msg in response.iter_lines():
-                dct = json.loads(msg)
-                yield dct
+                yield json.loads(msg)
 
     def pprint_messages(self, job_id: str):
         print_messages(self.stream_messages(job_id))
 
 
-def print_messages(logs: list[dict]):
+LEVEL_STYLES = {
+    "INFO": "dodger_blue1",
+    "WARNING": "yellow",
+    "DEBUG": "sky_blue1",
+    "ERROR": "red",
+    "CRITICAL": "bold white on red",
+}
+
+
+def print_messages(logs):
+    """Print job log entries, colored by kind, without interpreting their text as markup."""
     for dct in logs:
         match dct["message_type"]:
             case "stdout":
-                print(f"[white]STDOUT: {dct['stdout']}[/white]")
+                CONSOLE.print(f"STDOUT: {dct['stdout']}", style="white")
             case "stderr":
-                print(f"[orange1]STDERR: {dct['stderr']}[/orange1]")
+                CONSOLE.print(f"STDERR: {dct['stderr']}", style="orange1")
             case "log":
-                msg = f"{dct['level']}:{dct['message']}"
-                match dct["level"]:
-                    case "INFO":
-                        print(f"[dodger_blue1]{msg}[/dodger_blue1]")
-                    case "WARNING":
-                        print(f"[yellow]{msg}[/yellow]")
-                    case "DEBUG":
-                        print(f"[sky_blue1]{msg}[/sky_blue1]")
-                    case "ERROR":
-                        print(f"[red]{msg}[/red]")
-                    case "CRITICAL":
-                        print(f"[bold white on red]{msg}[/bold white on red]")
-                    case _:
-                        print(msg)
+                CONSOLE.print(f"{dct['level']}:{dct['message']}", style=LEVEL_STYLES.get(dct["level"]))
             case "status":
-                print(f"[magenta]STATUS: {dct['status']}[/magenta]")
+                CONSOLE.print(f"STATUS: {dct['status']}", style="magenta")
             case _:
-                print(dct)
+                CONSOLE.print(str(dct))
 
 
 class DBClient(entitysdk.Client):
     def poll_status(self, activity_id, activity_type):
+        """Poll an activity until it is no longer pending or running; returns it."""
         while True:
             activity = self.get_entity(entity_type=activity_type, entity_id=activity_id)
-            print(f"Status: {activity.status}")
-            if activity.status in {"pending", "running"}:
-                sleep(2)
+            CONSOLE.print(f"Status: {activity.status}")
+            if activity.status not in {"created", "pending", "running"}:
+                return activity
+            sleep(10)
 
 
 def create_activity(
@@ -282,95 +305,54 @@ def create_activity(
 
 def get_vlab_proj(subdomain, deployment):
     assert deployment == "staging"
-    return {
-        "cell_a": {
-            "virtual_lab_id": "594fd60d-7a38-436f-939d-500feaa13bba",
-            "project_id": "54aa306a-b7db-4087-82ec-c6dec1617df4",
-        },
-        "cell_b": {
-            "virtual_lab_id": "47280b42-f521-4343-adda-8a2aef504f0c",
-            "project_id": "afa210d1-ed66-429f-b0b4-3df85e667f4d",
-        },
-    }[subdomain]
+    return DEFAULT_DOMAINS[subdomain]
 
 
-def get_obi_one_client(virtual_lab_id, project_id, deployment, token) -> httpx.Client:
-    headers = {
-        "Authorization": f"Bearer {token}",
-        "virtual-lab-id": str(virtual_lab_id),
-        "project-id": str(project_id),
-    }
-    base_url = {
-        "local": "http://127.0.0.1:8100",
-        "staging": "https://staging.cell-a.openbraininstitute.org/api/obi-one",
-    }[deployment]
+def get_obi_one_client(virtual_lab_id, project_id, deployment, token=None) -> OBIClient:
+    def headers():
+        return {
+            "Authorization": f"Bearer {token or access_token()}",
+            "virtual-lab-id": str(virtual_lab_id),
+            "project-id": str(project_id),
+        }
 
-    http_client = httpx.Client(base_url=base_url, headers=headers)
-    L.info(
-        "OBI client base_url=%s, vlab_id=%s, proj_id=%s",
-        base_url,
-        virtual_lab_id,
-        project_id,
-    )
-    return OBIClient(http_client)
+    base_url = obi_one_url(deployment)
+    L.info("OBI client base_url=%s, vlab_id=%s, proj_id=%s", base_url, virtual_lab_id, project_id)
+    return OBIClient(httpx.Client(base_url=base_url, timeout=300), headers)
 
 
-def get_launch_system_client(
-    deployment, token_manager: str | TokenManager
-) -> httpx.Client:
+def get_launch_system_client(deployment, token_manager: str | TokenManager) -> LaunchClient:
     base_url = {
         "local": "http://127.0.0.1:8001",
         "staging": "https://127.0.0.1:4444/api/launch-system",
     }[deployment]
-    http_client = httpx.Client(
-        base_url=base_url,
-        verify=False,
-    )
+    http_client = httpx.Client(base_url=base_url, verify=False)
     L.info("launch-system client base_url=%s", base_url)
     return LaunchClient(http_client=http_client, token_manager=token_manager)
 
 
 def get_db_client(*, subdomain, token, project_context=None):
-
     if project_context is None:
         data = get_vlab_proj(subdomain, "staging")
-        vlab_id = data["virtual_lab_id"]
-        proj_id = data["project_id"]
-
         project_context = entitysdk.ProjectContext(
-            virtual_lab_id=vlab_id, project_id=proj_id, environment="staging"
+            virtual_lab_id=data["virtual_lab_id"],
+            project_id=data["project_id"],
+            environment="staging",
         )
-
     L.info("DB client project_context=%s", project_context)
-    return DBClient(
-        project_context=project_context,
-        token_manager=token,
-        environment="staging",
-    )
+    return DBClient(project_context=project_context, token_manager=token, environment="staging")
 
 
-def run_cloud_task(
-    task_type, config_id, subdomain, environment, check_mode="launch-system"
-):
-
-    token = access_token()
-
+def run_cloud_task(task_type, config_id, subdomain, environment):
+    """Launch an existing config and stream its job's messages from launch-system."""
     data = get_vlab_proj(subdomain, "staging")
-    vlab_id = data["virtual_lab_id"]
-    proj_id = data["project_id"]
-
     L.info("vlab-proj: %s", data)
-
     obi_client = get_obi_one_client(
-        virtual_lab_id=vlab_id,
-        project_id=proj_id,
+        virtual_lab_id=data["virtual_lab_id"],
+        project_id=data["project_id"],
         deployment=environment,
-        token=token,
     )
-    ls_client = get_launch_system_client("staging", token=token)
-
+    ls_client = get_launch_system_client("staging", token_manager=access_token())
     data = obi_client.launch_task(task_type=task_type, config_id=config_id)
-
     L.info("OBI response: %s", data)
-
     ls_client.pprint_messages(data["job_id"])

@@ -1,6 +1,5 @@
 import json
 import logging
-from uuid import UUID  # 1. Make sure UUID is explicitly imported
 
 from obi_one.scientific.tasks.mesh_lod_generation.config import MeshLodGenerationSingleConfig
 from obi_one.types import TaskType

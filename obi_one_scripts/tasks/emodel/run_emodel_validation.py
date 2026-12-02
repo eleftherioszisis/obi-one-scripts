@@ -6,9 +6,7 @@ Config construction mirrors
 """
 
 import logging
-import os
 
-import obi_auth
 from entitysdk import models
 from obi_one.core.info import Info
 from obi_one.core.scan_generation import GridScanGenerationTask

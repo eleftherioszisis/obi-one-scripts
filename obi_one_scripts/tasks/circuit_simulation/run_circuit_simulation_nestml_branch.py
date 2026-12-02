@@ -31,6 +31,7 @@ from entitysdk import models
 from entitysdk.staging.circuit import stage_circuit
 from entitysdk.types import DerivationType, TargetSimulator
 
+from obi_one_scripts.scripts.utils import clean_dir_if_exists
 from obi_one_scripts.tasks.circuit_simulation import run_circuit_simulation_nest_branch as nest_e2e
 from obi_one.db_sdk.registration.circuit.register import register_circuit
 from obi_one.types import TaskType
@@ -175,9 +176,7 @@ def main() -> None:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    if OUTPUT_DIR.exists():
-        shutil.rmtree(OUTPUT_DIR)
-    OUTPUT_DIR.mkdir(parents=True)
+    clean_dir_if_exists(OUTPUT_DIR)  # keeps the previous run in <OUTPUT_DIR>.previous
     nest_e2e.OUTPUT_DIR = OUTPUT_DIR  # job logs, simulation inputs and results go here
 
     db_client = nest_e2e.get_db_client()

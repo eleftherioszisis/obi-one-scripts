@@ -8,7 +8,9 @@
    ``SimulationGeneration``, assets ``sonata_simulation_config`` / ``custom_node_sets`` /
    ``replay_spikes``) and with a SONATA config shaped like the one the NEURON generator writes:
    Poisson ``synapse_replay`` into every virtual population, a somatic ``linear`` current clamp
-   and a soma voltage report. obi-one has no NEST simulation-generation config yet.
+   and a soma voltage report. (Written before obi-one had a NEST simulation-generation
+   config; to test that config through the UI endpoint, use
+   ``obi_one_scripts/campaigns/run_campaigns_via_ui.py --specs nest_campaigns``.)
 3. The Simulation is estimated and launched through the branch service as the UI does, with
    the generic ``circuit_simulation`` task type, which the service must dispatch to
    ``circuit_simulation_nest_machine``. The worker registers a ``SimulationResult`` (spike
@@ -29,7 +31,6 @@ import argparse
 import json
 import logging
 import os
-import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
@@ -53,6 +54,7 @@ from obi_one.scientific.tasks.circuit_simplification.config import (
 )
 from obi_one.types import TaskType
 
+from obi_one_scripts.scripts.utils import clean_dir_if_exists
 from obi_one_scripts.scripts.paths import OUT_DIR
 from obi_one_scripts.scripts import obi_launch
 
@@ -320,9 +322,7 @@ def main() -> None:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    if OUTPUT_DIR.exists():
-        shutil.rmtree(OUTPUT_DIR)
-    OUTPUT_DIR.mkdir(parents=True)
+    clean_dir_if_exists(OUTPUT_DIR)  # keeps the previous run in <OUTPUT_DIR>.previous
 
     db_client = get_db_client()
     summary: dict = {"obi_one_url": OBI_ONE_URL}
