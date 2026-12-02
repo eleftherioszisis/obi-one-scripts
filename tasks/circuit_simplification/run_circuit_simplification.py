@@ -21,6 +21,7 @@ from obi_one.scientific.tasks.circuit_simplification.config import (
 )
 from obi_one.types import TaskType
 
+from scripts.logs import setup_logging
 from scripts.platform_token import access_token
 from scripts.paths import OUT_DIR
 from scripts.utils import RemoteTaskManager
@@ -196,8 +197,7 @@ def report_results(manager, config_id, summary: dict) -> dict:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.DEBUG)
-
+    setup_logging()
     manager = RemoteTaskManager(
         output_dir=OUTPUT_DIR,
         task_type=TaskType.circuit_simplification,

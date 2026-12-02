@@ -16,6 +16,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 feature="${1:-}"; shift || true
 is_sha "$feature" || die "usage: $0 <40-hex feature sha> [dependency.txt ...]"
+require_obi_one_checkout
 git -C "$OBI_ONE_DIR" cat-file -e "$feature^{commit}" 2>/dev/null \
   || git -C "$OBI_ONE_DIR" fetch -q origin "$feature" 2>/dev/null \
   || die "commit $feature is not on origin; push the feature branch first"

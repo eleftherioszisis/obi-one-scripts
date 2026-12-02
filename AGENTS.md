@@ -56,7 +56,7 @@ Scripts launch tasks through an obi-one service, chosen by `OBI_ONE_URL`:
 | Local service | `http://127.0.0.1:8100` | the last release tag; the service itself runs the checkout's code | `make run-local` in an obi-one checkout |
 | Deployed staging | `https://staging.cell-a.openbraininstitute.org/api/obi-one` | its release | nothing to start |
 
-`obi_launch`, the campaign scripts and `bin/launch.py` / `bin/job.py` default to the branch service. `RemoteTaskManager` scripts with `obi_one_deployment="local"` use `OBI_ONE_URL` too (default the local service); those with `obi_one_deployment="staging"` use deployed staging and need no local service. `make doctor` checks `OBI_ONE_URL`, else the first of :8101 and :8100 that answers; for a deployed-staging script run `OBI_ONE_URL=https://staging.cell-a.openbraininstitute.org/api/obi-one make doctor`.
+Every script picks the service the same way (`obi_launch.service_url()`): `OBI_ONE_URL` if set, else the branch service if it answers, else the local service. It logs the choice at the first launch, e.g. `obi-one service http://127.0.0.1:8101 (branch service of …: jobs run commit:4f081fdab1dd)`. When testing a branch, check that line, or set `OBI_ONE_URL=http://127.0.0.1:8101` so a stopped branch service fails instead of falling back to a local service that runs the release. `RemoteTaskManager` scripts with `obi_one_deployment="staging"` use deployed staging and need no local service. `make doctor` checks the same service; for a deployed-staging script run `OBI_ONE_URL=https://staging.cell-a.openbraininstitute.org/api/obi-one make doctor`.
 
 ## Standard workflow
 
@@ -89,7 +89,18 @@ The worker clones obi-one at the `ref` the service submits (`tag:<release>` by d
 1. Get the full 40-character sha of the pushed feature commit: `git -C <feature checkout> rev-parse HEAD` (it must be on origin).
 2. **Ask the user before this step**: it pushes a branch to the shared `openbraininstitute/obi-one` repository. `bin/make_branch_pin.sh <feature-sha>` pushes `tmp/e2e-<short-sha>`: the feature commit plus one commit that points the obi-one line of every `dependencies/*.txt` (or only the files named after the sha) at `git+…@<feature-sha>`. It works in a temporary worktree, never touches the feature branch, reuses an existing pin of the same commit, and prints `PIN_COMMIT=<sha>`.
 3. `bin/serve_branch.sh start <PIN_COMMIT>` serves the checkout in `OBI_ONE_DIR` (default `../obi-one`), with jobs submitted as `ref=commit:<PIN_COMMIT>`. That checkout must be at the feature commit: `serve_branch.sh` and `make doctor` warn when it is not, since the service would then serve other code than the workers run. A checkout without `.venv` (e.g. a worktree) can use another one's interpreter: `OBI_ONE_PYTHON=/abs/path/to/obi-one/.venv/bin/python`.
-4. Run the scripts. Prefix them with `PYTHONPATH=<feature checkout>` when they build configs with branch code.
+4. Run the scripts against the branch service, with the branch's code where they build configs:
+
+   ```bash
+   B=/abs/path/to/feature/checkout
+   # campaigns build ScanConfigs: they need the branch code
+   OBI_ONE_URL=http://127.0.0.1:8101 PYTHONPATH=$B uv run campaigns/run_campaigns_via_ui.py --specs nest_campaigns --circuit-id <uuid> --stage --tag t1
+   PYTHONPATH=$B uv run campaigns/analyze_nest_campaign_results.py out/campaigns/t1
+   # a task script whose config exists in the release needs only the service
+   OBI_ONE_URL=http://127.0.0.1:8101 uv run tasks/circuit_simplification/run_circuit_simplification_nest.py
+   ```
+
+   Add `PYTHONPATH=$B` to a task script too when its ScanConfig (or a block it uses) is new in the branch.
 5. When done: `bin/serve_branch.sh stop`, `bin/tunnel.sh stop`, then `bin/cleanup_branch_pins.sh` to list the pin branches. Delete only with the user's agreement and with explicit names: `bin/cleanup_branch_pins.sh --yes <branch>...` (it refuses `--yes` without names, and only ever deletes `tmp/e2e-*` branches whose tip is a pin commit).
 
 ## Simulation campaigns through the UI endpoint
@@ -99,6 +110,7 @@ To test what the UI does, post the ScanConfig as JSON to its `/generated/<name>-
 `campaigns/run_campaigns_via_ui.py` does all of it for a spec module that defines `build(circuit_id, staged_circuit) -> dict[str, scripts.obi_launch.CampaignSpec]` (`--specs` takes a module of `campaigns` by name, e.g. `nest_campaigns`, or a dotted module path):
 
 ```bash
+uv run campaigns/run_campaigns_via_ui.py --specs nest_campaigns --circuit-id <uuid> --stage --list   # campaigns and their simulation counts
 uv run campaigns/run_campaigns_via_ui.py \
   --specs nest_campaigns --circuit-id <uuid> --stage --tag 1n [--campaigns step_sweep grid] [--generate-only]
 uv run campaigns/relaunch_failed_simulations.py out/campaigns/1n
@@ -106,6 +118,7 @@ uv run campaigns/analyze_nest_campaign_results.py out/campaigns/1n
 ```
 
 - **The circuit.** `--stage` downloads it into `out/campaigns/<tag>/circuit/` (reused on later runs); `--staged-circuit <circuit_config.json>` uses one you already have. `nest_campaigns` needs a NEST circuit (a `nest_point` population; `target_simulator=NEST`) with virtual projection populations. Two exist on staging, in the staging test project: `a4c9abd2-ecb0-4695-bae0-03721bb2b24a` (1 point neuron, VPM/POm/external projections) and `9f13514f-13ff-4b96-8851-c8ebfd37a94f` (8 point neurons with recurrent synapses). To make another, simplify a NEURON circuit with a NEST algorithm through a service: `OBI_ONE_URL=<service> CIRCUIT_ID=<neuron circuit> uv run tasks/circuit_simplification/run_circuit_simplification_nest.py`; the new circuit is under `simplified_circuits` in `out/circuit_simplification_nest/cloud/post_launch_summary.json`.
+- **How many jobs.** `--list` prints every campaign with the number of simulations it would launch (refusal campaigns launch none) and the total, without registering anything; pick campaigns with `--campaigns` to stay within a budget.
 - **Progress and results.** `out/campaigns/<tag>/summary.json` is rewritten after every submission and every finished job. Each campaign ends with an `ok=True|False` line, failures are listed under it, and the last line is `Summary: <path>`. The script exits 1 unless every campaign is ok; a refusal campaign is ok when the endpoint answered 400/422.
 - **Interrupted or failed runs.** Run `relaunch_failed_simulations.py <out>/<tag>`, never the driver again: the driver regenerates (new entities), while the relaunch helper follows jobs that are still running or finished, downloads missing results, and launches only what never ran or ended in error.
 - **Checks.** `analyze_nest_campaign_results.py` compares the downloaded reports with what each config asks for, reruns each config locally and compares, and checks current-clamp-only runs against an independent PyNEST reference. It exits 1 if any simulation has issues. The local rerun uses the obi-one the scripts import: when the cloud ran branch code, prefix it with the same `PYTHONPATH`.
@@ -195,6 +208,10 @@ Read the service log and the job log before calling the cluster broken.
 - [ ] Full stderr shown for every failed job
 - [ ] Cleanup: service and tunnel stopped, pin branches listed for the user to decide, token file removed
 - [ ] No secrets in git, in logs you print, or in the conversation
+
+## Logs and secrets
+
+Scripts configure logging with `scripts.logs.setup_logging()`: INFO level, the HTTP clients (`httpx`, `httpx2`, `httpcore`) at WARNING, and every line passed through `scripts.logs.redact`, which replaces presigned-URL credentials (`X-Amz-Security-Token`, `Signature`, …) and bearer tokens with `<redacted>`. Saved and printed job logs are redacted too. Use `setup_logging()` in new scripts instead of `logging.basicConfig`; DEBUG logging of the HTTP clients would print presigned S3 URLs.
 
 ## What not to do
 

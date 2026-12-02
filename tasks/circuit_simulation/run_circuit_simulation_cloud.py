@@ -1,7 +1,7 @@
-import logging
 from obi_one.types import TaskType
 from entitysdk import models
 
+from scripts.logs import setup_logging
 from scripts.paths import OUT_DIR
 from scripts.platform_token import access_token
 from scripts.utils import RemoteTaskManager
@@ -40,8 +40,7 @@ webbrowser.open(res["data"]["consent_url"])
 """
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.DEBUG)
-
+    setup_logging()
     manager = RemoteTaskManager(
         output_dir=OUTPUT_DIR,
         task_type=TaskType.circuit_simulation,

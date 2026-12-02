@@ -43,7 +43,7 @@ Pick the service the task needs (AGENTS.md, Services):
   1. Get the full sha of the pushed feature commit: `git -C <feature checkout> rev-parse HEAD`.
   2. **Ask the user before pushing** to the shared obi-one repository, then run `bin/make_branch_pin.sh <feature-sha>`, which prints `PIN_COMMIT=<sha>`.
   3. With the feature commit checked out in `OBI_ONE_DIR` (default `../obi-one`), run `bin/serve_branch.sh start <PIN_COMMIT>`. It serves `http://127.0.0.1:8101` and warns if the checkout is not at the feature commit.
-  4. If the scripts must build configs with the branch's code, prefix them with `PYTHONPATH=<absolute path of the feature checkout>`.
+  4. Run the scripts with `OBI_ONE_URL=http://127.0.0.1:8101` (so a stopped branch service fails rather than falling back to a release service), and with `PYTHONPATH=<absolute path of the feature checkout>` when they build configs with the branch's code (always for campaigns and their analysis). The first launch logs `obi-one service … (branch service …: jobs run commit:…)`: check it.
 - **Local released jobs:** `make run-local` in an obi-one checkout (`http://127.0.0.1:8100`); set `OBI_ONE_URL=http://127.0.0.1:8100` for the scripts.
 - **Deployed staging:** scripts with `obi_one_deployment="staging"` need no local service; check it with `OBI_ONE_URL=https://staging.cell-a.openbraininstitute.org/api/obi-one make doctor`.
 
@@ -51,7 +51,7 @@ Pick the service the task needs (AGENTS.md, Services):
 
 - **A task script:** `uv run tasks/<task>/run_<task>.py`.
 - **An existing config:** `uv run bin/launch.py <task_type> <config_id> [--expect <task_type>]`.
-- **Simulation campaigns as the UI generates them:** write or reuse a spec module in `campaigns/` (`nest_campaigns.py` is the example). The staging NEST circuits `a4c9abd2-ecb0-4695-bae0-03721bb2b24a` (1 neuron) and `9f13514f-13ff-4b96-8851-c8ebfd37a94f` (8 neurons) work with it. Then:
+- **Simulation campaigns as the UI generates them** (add `--list` first to see how many simulations each campaign launches): write or reuse a spec module in `campaigns/` (`nest_campaigns.py` is the example). The staging NEST circuits `a4c9abd2-ecb0-4695-bae0-03721bb2b24a` (1 neuron) and `9f13514f-13ff-4b96-8851-c8ebfd37a94f` (8 neurons) work with it. Then:
 
   ```bash
   uv run campaigns/run_campaigns_via_ui.py \

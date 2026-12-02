@@ -17,8 +17,7 @@
    report + voltage reports).
 4. The result assets are downloaded and checked with libsonata.
 
-Point OBI_ONE_URL at the branch service (default http://127.0.0.1:8101, see
-bin/serve_branch.sh). The platform token comes from ACCESS_TOKEN, ACCESS_TOKEN_FILE or obi_auth (platform_token).
+Run it against the branch service (bin/serve_branch.sh; OBI_ONE_URL to choose another). The platform token comes from ACCESS_TOKEN, ACCESS_TOKEN_FILE or obi_auth (platform_token).
 
 Usage::
 
@@ -54,13 +53,13 @@ from obi_one.scientific.tasks.circuit_simplification.config import (
 )
 from obi_one.types import TaskType
 
+from scripts.logs import setup_logging
 from scripts.utils import clean_dir_if_exists
 from scripts.paths import OUT_DIR
 from scripts import obi_launch
 
 L = logging.getLogger("nest_e2e")
 
-OBI_ONE_URL = obi_launch.OBI_ONE_URL
 OUTPUT_DIR = OUT_DIR / "circuit_simulation_nest_branch/cloud"
 
 # Same staging circuit as run_circuit_simplification_nest_e2e.py
@@ -320,12 +319,11 @@ def main() -> None:
     parser.add_argument("--simulation-id", help="Skip registration, relaunch this Simulation.")
     args = parser.parse_args()
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    setup_logging(fmt="%(asctime)s %(name)s %(message)s")
     clean_dir_if_exists(OUTPUT_DIR)  # keeps the previous run in <OUTPUT_DIR>.previous
 
     db_client = get_db_client()
-    summary: dict = {"obi_one_url": OBI_ONE_URL}
+    summary: dict = {"obi_one_url": obi_launch.service_url()}
     try:
         if args.simulation_id:
             simulation_id = UUID(args.simulation_id)

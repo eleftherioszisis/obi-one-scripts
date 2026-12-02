@@ -1,8 +1,8 @@
-import logging
 
 import obi_one as obi
 from obi_one.types import TaskType
 
+from scripts.logs import setup_logging
 from scripts.paths import OUT_DIR
 from scripts.utils import RemoteTaskManager
 
@@ -50,8 +50,7 @@ def create_config(manager):
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.DEBUG)
-
+    setup_logging()
     manager = RemoteTaskManager(
         output_dir=OUTPUT_DIR,
         task_type=TaskType.morphology_skeletonization,

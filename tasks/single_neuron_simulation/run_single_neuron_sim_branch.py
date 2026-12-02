@@ -5,7 +5,6 @@ obi-one code the worker checks out, so it must submit a ``commit:<sha>`` ref for
 Set CONFIG_ID to relaunch an existing Simulation instead of generating a new one.
 """
 
-import logging
 import os
 
 from obi_one import LAB_ID_STAGING_TEST, PROJECT_ID_STAGING_TEST
@@ -20,6 +19,7 @@ from obi_one.scientific.tasks.generate_simulations.config.neuron.neuron_me_model
 )
 from obi_one.types import TaskType
 
+from scripts.logs import setup_logging
 from scripts.paths import OUT_DIR
 from scripts.utils import RemoteTaskManager
 
@@ -76,8 +76,7 @@ def create_config(manager):
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
-
+    setup_logging()
     manager = RemoteTaskManager(
         output_dir=OUTPUT_DIR,
         task_type=TaskType.single_neuron_simulation_execution,

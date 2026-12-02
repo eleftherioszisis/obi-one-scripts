@@ -255,7 +255,13 @@ def build(circuit_id: str, staged: Path) -> dict[str, CampaignSpec]:  # noqa: PL
             name="Step",
         )
         c.add(SomaVoltageRecording(neuron_set=predefined.ref, dt=0.1), name="V")
-        specs[label] = Spec(c.validated_config(), f"PointPopulationPredefinedNeuronSet {node_set}")
+        # obi-one refuses a neuron set that resolves to no neuron (Excitatory filters on an
+        # attribute the simplified circuit lacks); hex0 resolves.
+        specs[label] = Spec(
+            c.validated_config(),
+            f"PointPopulationPredefinedNeuronSet {node_set}",
+            expect_refusal=label == "predefined_missing_attr",
+        )
 
     # Multi-neuron circuits: different clamps on disjoint subsets, recurrence on / cut from 0 ms.
     if size >= 8:

@@ -94,7 +94,7 @@ Run the commands from this repository.
    | `make run-local` in an obi-one checkout | `http://127.0.0.1:8100` | the last release tag (the service itself runs the checkout's code) |
    | deployed staging, nothing to start | `https://staging.cell-a.openbraininstitute.org/api/obi-one` | its release |
 
-   Scripts whose `RemoteTaskManager` has `obi_one_deployment="staging"` use the deployed one. `make doctor` checks `OBI_ONE_URL`, else the first of :8101 and :8100 that answers.
+   Without `OBI_ONE_URL`, scripts use the branch service if it runs, else the local service, and log which one and what its jobs run at the first launch. Scripts whose `RemoteTaskManager` has `obi_one_deployment="staging"` use the deployed one. `make doctor` checks the same service.
 4. **Platform token.** Nothing to do for single-node jobs (all the task scripts here): the scripts get one through `obi_auth`, which exchanges your Keycloak login at auth-manager and refreshes it as it expires. `make login` gets one up front (a browser login the first time, which completes by itself when the browser has a staging session; `OBI_AUTH_MODE=daf` for a device-code URL instead). Cluster jobs need the token of a staging UI login, in a file only you can read (it lasts about an hour):
    ```
    read -rs T && umask 077 && printf '%s' "$T" > /tmp/obi_access_token && unset T
@@ -129,7 +129,7 @@ The cloud worker installs obi-one from the task's `launch_scripts/.../dependenci
 git -C ../obi-one rev-parse HEAD                # the full sha of the pushed feature commit
 bin/make_branch_pin.sh <feature-commit-sha>     # pushes tmp/e2e-<sha> to obi-one; prints PIN_COMMIT=<sha>
 bin/serve_branch.sh start <PIN_COMMIT>          # serves ../obi-one on :8101; jobs run the pin commit
-uv run tasks/circuit_simulation/run_circuit_simulation_nest_branch.py
+OBI_ONE_URL=http://127.0.0.1:8101 uv run tasks/circuit_simulation/run_circuit_simulation_nest_branch.py
 bin/serve_branch.sh stop
 bin/cleanup_branch_pins.sh                      # list the pin branches; --yes <branch>... deletes them
 ```
@@ -141,6 +141,7 @@ The pin branch lives in the shared obi-one repository: push and delete it delibe
 `campaigns/run_campaigns_via_ui.py` posts each campaign of a spec module to the service's `/generated/<config>-generate-grid` endpoint, as the UI does, launches every generated simulation, and downloads the configs and results to `out/campaigns/<tag>/`:
 
 ```
+uv run campaigns/run_campaigns_via_ui.py --specs nest_campaigns --circuit-id <uuid> --stage --list   # what it would launch
 uv run campaigns/run_campaigns_via_ui.py --specs nest_campaigns \
   --circuit-id <uuid> --stage --tag <name>
 uv run campaigns/relaunch_failed_simulations.py out/campaigns/<name>

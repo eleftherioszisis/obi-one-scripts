@@ -21,6 +21,7 @@ from obi_one.scientific.blocks.stimuli.stimulus import SEClampSomaticStimulus
 from obi_one.scientific.from_id.ion_channel_model_from_id import IonChannelModelFromID
 from obi_one.types import TaskType
 
+from scripts.logs import setup_logging
 from scripts.paths import OUT_DIR
 from scripts.utils import RemoteTaskManager
 
@@ -106,8 +107,7 @@ def create_config(manager):
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.DEBUG)
-
+    setup_logging()
     manager = RemoteTaskManager(
         output_dir=OUTPUT_DIR,
         task_type=TaskType.ion_channel_model_simulation_execution,

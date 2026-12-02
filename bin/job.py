@@ -4,15 +4,15 @@
     uv run bin/job.py logs <job_id> [--stderr] [--tail N]
     uv run bin/job.py follow <job_id> [--log PATH]  wait until it ends, save its logs (exit 0 if done)
 
-The service is ``OBI_ONE_URL`` (default http://127.0.0.1:8101); the platform token is
+The service is ``OBI_ONE_URL``, else the running branch (:8101) or local (:8100) service; the platform token is
 ``ACCESS_TOKEN``, ``ACCESS_TOKEN_FILE`` or, by default, obi_auth (see platform_token).
 """
 
 import argparse
-import logging
 import sys
 from pathlib import Path
 
+from scripts.logs import setup_logging
 from scripts import obi_launch
 from scripts.paths import OUT_DIR
 
@@ -29,8 +29,7 @@ def main() -> None:
     follow.add_argument("job_id")
     follow.add_argument("--log", type=Path)
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    setup_logging(fmt="%(asctime)s %(name)s %(message)s")
 
     if args.command == "status":
         status = obi_launch.job_status(args.job_id)["status"]

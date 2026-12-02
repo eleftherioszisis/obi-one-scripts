@@ -4,6 +4,7 @@ from obi_one.types import TaskType
 from entitysdk import models
 from entitysdk.types import AssetLabel, ContentType
 
+from scripts.logs import setup_logging
 from scripts.paths import DATA_DIR, OUT_DIR
 from scripts.platform_token import access_token
 from scripts.utils import RemoteTaskManager
@@ -257,8 +258,7 @@ def create_config(manager):
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.DEBUG)
-
+    setup_logging()
     manager = RemoteTaskManager(
         output_dir=OUTPUT_DIR,
         task_type=TaskType.circuit_simulation,

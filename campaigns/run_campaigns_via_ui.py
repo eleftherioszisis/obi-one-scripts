@@ -21,6 +21,7 @@ Usage::
 
     uv run campaigns/run_campaigns_via_ui.py --specs nest_campaigns \
         --circuit-id <uuid> --stage --tag 1n [--campaigns a b] [--generate-only]
+    uv run campaigns/run_campaigns_via_ui.py --specs nest_campaigns --circuit-id <uuid> --stage --list
 """
 
 import argparse
@@ -28,6 +29,7 @@ import importlib
 import json
 import logging
 import sys
+import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -36,7 +38,9 @@ from uuid import UUID
 
 from entitysdk import models
 from entitysdk.staging.circuit import stage_circuit
+from obi_one.core.scan_generation import GridScanGenerationTask
 
+from scripts.logs import setup_logging
 from scripts import obi_launch
 from scripts.paths import OUT_DIR
 
@@ -206,6 +210,26 @@ def generate_campaign(db_client, name: str, spec, out: Path) -> dict:
     return row
 
 
+def simulation_count(spec) -> int:
+    """How many simulations generating *spec* registers (its scan's coordinates; 0 if refused)."""
+    if spec.expect_refusal:
+        return 0
+    with tempfile.TemporaryDirectory() as tmp:
+        task = GridScanGenerationTask(form=spec.config, output_root=tmp, coordinate_directory_option="ZERO_INDEX")
+        return len(task.coordinate_parameters())
+
+
+def list_campaigns(specs: dict, names: list[str]) -> None:
+    total = 0
+    print(f"{'campaign':34} {'simulations':>11}  description")
+    for name in names:
+        count = simulation_count(specs[name])
+        total += count
+        kind = " (must be refused)" if specs[name].expect_refusal else ""
+        print(f"{name:34} {count:>11}  {specs[name].description}{kind}")
+    print(f"{'total':34} {total:>11}")
+
+
 def staged_circuit_for(db_client, circuit_id: str, root: Path) -> Path:
     """Stage the circuit into ``<root>/circuit`` (reused when already there)."""
     config = root / "circuit" / "circuit_config.json"
@@ -224,15 +248,19 @@ def main() -> None:
     staging = parser.add_mutually_exclusive_group()
     staging.add_argument("--staged-circuit", type=Path, help="A local staged circuit_config.json of the circuit.")
     staging.add_argument("--stage", action="store_true", help="Stage the circuit into <out>/<tag>/circuit/ (reused when there) and pass it to the specs.")
-    parser.add_argument("--tag", required=True, help="Output subdirectory, e.g. the circuit.")
+    parser.add_argument("--tag", help="Output subdirectory, e.g. the circuit (required unless --list).")
     parser.add_argument("--out", type=Path, default=OUT_ROOT)
     parser.add_argument("--campaigns", nargs="*", help="Campaign names (default: all).")
     parser.add_argument("--generate-only", action="store_true")
+    parser.add_argument("--list", action="store_true", help="Print each campaign and how many simulations it would launch, then exit (registers nothing).")
     parser.add_argument("--workers", type=int, default=8, help="Parallel launches.")
     args = parser.parse_args()
+    if not args.tag:
+        if not args.list:
+            parser.error("--tag is required (unless --list)")
+        args.tag = f"list-{args.circuit_id[:8]}"
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    setup_logging(fmt="%(asctime)s %(name)s %(message)s")
     root = (args.out / args.tag).resolve()
     root.mkdir(parents=True, exist_ok=True)
 
@@ -245,6 +273,9 @@ def main() -> None:
     unknown = sorted(set(names) - set(specs))
     if unknown:
         parser.error(f"unknown campaigns {unknown}; known: {sorted(specs)}")
+    if args.list:
+        list_campaigns(specs, names)
+        return
 
     summary = Summary(root / "summary.json")
     for name in names:

@@ -31,6 +31,7 @@ from entitysdk import models
 from entitysdk.staging.circuit import stage_circuit
 from entitysdk.types import DerivationType, TargetSimulator
 
+from scripts.logs import setup_logging
 from scripts.utils import clean_dir_if_exists
 from tasks.circuit_simulation import run_circuit_simulation_nest_branch as nest_e2e
 from obi_one.db_sdk.registration.circuit.register import register_circuit
@@ -174,13 +175,12 @@ def main() -> None:
     group.add_argument("--nestml-circuit-id", help="Already registered NESTML circuit.")
     args = parser.parse_args()
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    setup_logging(fmt="%(asctime)s %(name)s %(message)s")
     clean_dir_if_exists(OUTPUT_DIR)  # keeps the previous run in <OUTPUT_DIR>.previous
     nest_e2e.OUTPUT_DIR = OUTPUT_DIR  # job logs, simulation inputs and results go here
 
     db_client = nest_e2e.get_db_client()
-    summary: dict = {"obi_one_url": nest_e2e.OBI_ONE_URL, "nestml_model": MODEL_NAME}
+    summary: dict = {"obi_one_url": nest_e2e.obi_launch.service_url(), "nestml_model": MODEL_NAME}
     try:
         if args.nestml_circuit_id:
             circuit = db_client.get_entity(

@@ -29,6 +29,7 @@ from obi_one.scientific.tasks.emodel_building.task2_emodel_optimization.blocks i
 )
 from obi_one.types import TaskType
 
+from scripts.logs import setup_logging
 from scripts.paths import OUT_DIR
 from scripts.utils import RemoteTaskManager
 
@@ -287,8 +288,7 @@ def create_config(manager):
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.DEBUG)
-
+    setup_logging()
     token = obi_auth.get_token(offline=True)
 
     manager = RemoteTaskManager(

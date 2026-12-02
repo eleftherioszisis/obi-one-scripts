@@ -1,14 +1,14 @@
 """``RemoteTaskManager`` and HTTP clients for obi-one, launch-system and entitycore.
 
-The obi-one service of a ``"local"`` deployment is ``OBI_ONE_URL`` (default
-http://127.0.0.1:8100, ``make run-local``; ``bin/serve_branch.sh`` serves on 8101). obi-one
+The obi-one service of a ``"local"`` deployment is ``obi_launch.service_url()``: ``OBI_ONE_URL``
+if set, else the branch service (:8101, ``bin/serve_branch.sh``) if it answers, else the local
+service (:8100, ``make run-local``). Submitting logs which service is used and what its jobs run. obi-one
 calls read the platform token again on every request (``ACCESS_TOKEN``, ``ACCESS_TOKEN_FILE`` or obi_auth,
 see ``platform_token``), so a long run survives a token being replaced.
 """
 
 import json
 import logging
-import os
 import shutil
 from datetime import UTC, datetime
 from functools import partial
@@ -25,6 +25,7 @@ from rich.console import Console
 
 from obi_one import LAB_ID_STAGING_TEST, PROJECT_ID_STAGING_TEST
 from scripts import obi_launch
+from scripts.logs import redact
 from scripts.platform_token import access_token
 
 L = logging.getLogger(__name__)
@@ -47,7 +48,7 @@ DEFAULT_DOMAINS = {
 
 def obi_one_url(deployment: str) -> str:
     return {
-        "local": os.environ.get("OBI_ONE_URL", "http://127.0.0.1:8100"),
+        "local": obi_launch.service_url(),
         "staging": "https://staging.cell-a.openbraininstitute.org/api/obi-one",
     }[deployment]
 
@@ -141,6 +142,7 @@ class RemoteTaskManager:
         )
 
     def submit_task(self, *, config_id) -> TaskInfo:
+        obi_launch.announce_service(self.obi_one_url)
         data = self.obi_one_client.launch_task(task_type=self._task_type, config_id=config_id)
         L.info("Job submitted: %s", data)
         return TaskInfo.model_validate(data)
@@ -260,6 +262,7 @@ LEVEL_STYLES = {
 def print_messages(logs):
     """Print job log entries, colored by kind, without interpreting their text as markup."""
     for dct in logs:
+        dct = {key: redact(value) if isinstance(value, str) else value for key, value in dct.items()}
         match dct["message_type"]:
             case "stdout":
                 CONSOLE.print(f"STDOUT: {dct['stdout']}", style="white")
