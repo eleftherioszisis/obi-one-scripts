@@ -79,8 +79,8 @@ Download the results and compare them with the config (reports, neurons, frames,
 ```bash
 bin/serve_branch.sh stop
 bin/tunnel.sh stop               # unless the user wants it kept
-bin/cleanup_branch_pins.sh       # list pin branches; delete only with the user's agreement: --yes <branch>...
+bin/cleanup_branch_pins.sh --yes <branch>...   # the pin branch(es) of this test (BRANCH= from make_branch_pin.sh)
 rm -f /tmp/obi_access_token      # if one was used
 ```
 
-Stop processes only through these commands; never `pkill -f` a script name (it matches your own shell).
+Delete the pin branches you created or reused for this test once you are done testing, unless the user asked to keep them; never delete pins you didn't create or reuse (`bin/cleanup_branch_pins.sh` alone lists them, with their author). Stop processes only through these commands; never `pkill -f` a script name (it matches your own shell).

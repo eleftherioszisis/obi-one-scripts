@@ -131,10 +131,10 @@ bin/make_branch_pin.sh <feature-commit-sha>     # pushes tmp/e2e-<sha> to obi-on
 bin/serve_branch.sh start <PIN_COMMIT>          # serves ../obi-one on :8101; jobs run the pin commit
 OBI_ONE_URL=http://127.0.0.1:8101 uv run tasks/circuit_simulation/run_circuit_simulation_nest_branch.py
 bin/serve_branch.sh stop
-bin/cleanup_branch_pins.sh                      # list the pin branches; --yes <branch>... deletes them
+bin/cleanup_branch_pins.sh --yes <BRANCH>       # done testing: delete the pin (no arguments: list them all)
 ```
 
-The pin branch lives in the shared obi-one repository: push and delete it deliberately. Check out the feature commit in `../obi-one` first, or point `OBI_ONE_DIR` at a checkout of it (with `OBI_ONE_PYTHON` set to an interpreter that has obi-one's service dependencies); `serve_branch.sh` warns when the checkout is not at the commit the pin was made from. The pin commit only edits the dependency files, and is never pushed to the feature branch. If the scripts need the branch's code too, add `PYTHONPATH` as above.
+The pin branch lives in the shared obi-one repository: create it deliberately, and delete it once you are done testing. Check out the feature commit in `../obi-one` first, or point `OBI_ONE_DIR` at a checkout of it (with `OBI_ONE_PYTHON` set to an interpreter that has obi-one's service dependencies); `serve_branch.sh` warns when the checkout is not at the commit the pin was made from. The pin commit only edits the dependency files, and is never pushed to the feature branch. If the scripts need the branch's code too, add `PYTHONPATH` as above.
 
 ## Simulation campaigns through the UI endpoint
 
