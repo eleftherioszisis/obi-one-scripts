@@ -4,6 +4,7 @@ import logging
 from obi_one.scientific.tasks.mesh_lod_generation.config import MeshLodGenerationSingleConfig
 from obi_one.types import TaskType
 from entitysdk import models
+from scripts.logs import setup_logging
 from scripts.paths import OUT_DIR
 from scripts.utils import RemoteTaskManager
 
@@ -58,8 +59,7 @@ def create_config(manager):
     return config_entity
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.DEBUG)
-
+    setup_logging()
     domains = {
 	"cell_a": {
             "virtual_lab_id": "bf7d398c-b812-408a-a2ee-098f633f7798",

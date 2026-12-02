@@ -17,6 +17,7 @@ from obi_one.scientific.tasks.generate_simulations.config.neuron.neuron_ion_chan
 )
 from entitysdk import models
 
+from scripts.logs import setup_logging
 from scripts.paths import OUT_DIR
 from scripts.utils import RemoteTaskManager
 
@@ -106,8 +107,7 @@ def create_config(manager):
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.DEBUG)
-
+    setup_logging()
     manager = RemoteTaskManager(
         output_dir=OUTPUT_DIR,
         task_type=TaskType.ion_channel_model_simulation_execution,

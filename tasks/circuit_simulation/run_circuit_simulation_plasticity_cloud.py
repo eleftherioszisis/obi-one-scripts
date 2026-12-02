@@ -5,6 +5,7 @@ from entitysdk import models
 from entitysdk.types import AssetLabel, ContentType
 import obi_one
 
+from scripts.logs import setup_logging
 from scripts.paths import DATA_DIR as REPO_DATA_DIR
 from scripts.paths import OUT_DIR
 from scripts.utils import RemoteTaskManager
@@ -328,8 +329,7 @@ if __name__ == "__main__":
     for name in INPUT_SPIKE_FILES:
         if not (DATA_DIR / name).exists():
             raise SystemExit(f"Missing input {DATA_DIR / name}: this script needs the VPM/POm spike files in {DATA_DIR}.")
-    logging.basicConfig(level=logging.DEBUG)
-
+    setup_logging()
     # Consent for offline token, required for manager.run_task
     # TOKEN = os.environ["ACCESS_TOKEN"]
     # http_client = httpx.Client(

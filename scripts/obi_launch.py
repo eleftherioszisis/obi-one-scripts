@@ -11,10 +11,13 @@
 * ``download_assets`` / ``download_result`` fetch what a generation or a job registered.
 
 obi-one and launch-system calls use the platform token (see ``platform_token``); entitycore
-calls use an ``obi_auth`` token, which refreshes itself. ``OBI_ONE_URL`` selects the service
-(default http://127.0.0.1:8101, the branch service of ``bin/serve_branch.sh``).
+calls use an ``obi_auth`` token, which refreshes itself. ``service_url()`` is the service:
+``OBI_ONE_URL`` if set, else the first of the branch service (:8101, ``bin/serve_branch.sh``) and
+the local service (:8100, ``make run-local``) that answers. Every launch logs which service it
+uses and what its jobs run.
 """
 
+import functools
 import logging
 import os
 import re
@@ -33,11 +36,12 @@ from entitysdk.token_manager import TokenFromFunction
 from obi_auth import get_token
 
 from obi_one import LAB_ID_STAGING_TEST, PROJECT_ID_STAGING_TEST
+from scripts.logs import redact
 from scripts.platform_token import PlatformTokenError, access_token
 
 L = logging.getLogger("obi_launch")
 
-OBI_ONE_URL = os.environ.get("OBI_ONE_URL", "http://127.0.0.1:8101")
+LOCAL_SERVICES = ("http://127.0.0.1:8101", "http://127.0.0.1:8100")
 STATE_DIR = Path(os.environ.get("OBI_SCRIPTS_STATE", "/tmp/obi-one-scripts"))
 POLL_SECONDS = 15
 # Consecutive failed status requests (tunnel drop, 5xx) tolerated while a job runs. A missing or
@@ -77,6 +81,45 @@ class CampaignSpec:
     expect_refusal: bool = False
     task_type: str = "circuit_simulation"
     expected_task_type: str | None = None
+
+
+@functools.cache
+def service_url() -> str:
+    """The obi-one service: OBI_ONE_URL, else the first local service that answers (:8101, :8100)."""
+    if url := os.environ.get("OBI_ONE_URL"):
+        return url.rstrip("/")
+    for candidate in LOCAL_SERVICES:
+        try:
+            if httpx.get(f"{candidate}/docs", timeout=5).status_code == 200:
+                return candidate
+        except httpx.HTTPError:
+            continue
+    return LOCAL_SERVICES[0]
+
+
+def describe_service(url: str) -> str:
+    """What jobs launched through *url* run, from the state ``bin/serve_branch.sh`` leaves."""
+    parsed = httpx.URL(url)
+    if parsed.host not in {"127.0.0.1", "localhost"}:
+        return "deployed obi-one: jobs run its release"
+    ref = STATE_DIR / f"service-{parsed.port}.ref"
+    if ref.exists():
+        values = dict(line.split("=", 1) for line in ref.read_text().splitlines() if "=" in line)
+        return (
+            f"branch service of {values.get('code_dir')}: jobs run "
+            f"commit:{values.get('launch_commit', '?')[:12]}"
+        )
+    return "local service not started by bin/serve_branch.sh (e.g. make run-local): jobs run the last release tag"
+
+
+_announced: set[str] = set()
+
+
+def announce_service(url: str) -> None:
+    """Log, once per service, which service tasks go through and what their jobs run."""
+    if url not in _announced:
+        _announced.add(url)
+        L.info("obi-one service %s (%s)", url, describe_service(url))
 
 
 def get_db_client(
@@ -119,13 +162,14 @@ def generate_via_ui(config, *, endpoint: str | None = None, base_url: str | None
     else:
         payload = config.model_dump(mode="json")
         endpoint = endpoint or endpoint_for(type(config))
-    with httpx.Client(base_url=base_url or OBI_ONE_URL, headers=obi_one_headers()) as http:
+    announce_service(base_url or service_url())
+    with httpx.Client(base_url=base_url or service_url(), headers=obi_one_headers()) as http:
         return http.post(endpoint, json=payload, timeout=900)
 
 
 def service_log(base_url: str | None = None) -> Path:
     """Where ``bin/serve_branch.sh`` writes the log of the service at *base_url*."""
-    return STATE_DIR / f"service-{httpx.URL(base_url or OBI_ONE_URL).port}.log"
+    return STATE_DIR / f"service-{httpx.URL(base_url or service_url()).port}.log"
 
 
 def service_log_hint(base_url: str | None = None, *, since: int = 0) -> str:
@@ -166,7 +210,7 @@ def _post(http: httpx.Client, path: str, payload: dict, headers: Headers) -> dic
 
 def job_status(job_id: str, *, base_url: str | None = None, headers: Headers = obi_one_headers) -> dict:
     """The job as obi-one reports it (status, logs, ...)."""
-    with httpx.Client(base_url=base_url or OBI_ONE_URL, timeout=120) as http:
+    with httpx.Client(base_url=base_url or service_url(), timeout=120) as http:
         response = http.get(f"/declared/task/{job_id}", headers=headers())
         response.raise_for_status()
         return response.json()
@@ -219,7 +263,7 @@ def job_log_lines(job: dict) -> list[str]:
     lines = []
     for entry in (job.get("logs") or {}).get("stream", []):
         kind = entry.get("message_type")
-        lines.append(f"[{kind}] {entry.get(kind) or entry}")
+        lines.append(redact(f"[{kind}] {entry.get(kind) or entry}"))
     return lines
 
 
@@ -239,7 +283,8 @@ def submit(
     """
     expected = str(expected_task_type or task_type)
     payload = {"task_type": str(task_type), "config_id": str(config_id)}
-    with httpx.Client(base_url=base_url or OBI_ONE_URL, timeout=120) as http:
+    announce_service(base_url or service_url())
+    with httpx.Client(base_url=base_url or service_url(), timeout=120) as http:
         estimate = _post(http, "/declared/task/estimate", payload, headers)
         L.info("Estimate for %s: %s", task_type, estimate)
         if estimate["task_type"] != expected:
@@ -270,7 +315,7 @@ def follow(
     Raises ``JobFollowError`` (with the job id) when following fails while the job may still run.
     """
     try:
-        with httpx.Client(base_url=base_url or OBI_ONE_URL, timeout=120) as http:
+        with httpx.Client(base_url=base_url or service_url(), timeout=120) as http:
             job = wait_for_job(http, job_id, headers=headers)
     except (RuntimeError, TimeoutError) as error:
         msg = f"{error} - the job may still be running; follow it again rather than relaunching"

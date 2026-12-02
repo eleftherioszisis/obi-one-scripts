@@ -62,6 +62,7 @@ from obi_one.scientific.tasks.circuit_simplification.config import (
 )
 from obi_one.types import TaskType
 
+from scripts.logs import setup_logging
 from scripts.utils import clean_dir_if_exists
 from scripts.paths import OUT_DIR
 
@@ -374,7 +375,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    logging.basicConfig(level=logging.INFO)
+    setup_logging()
     clean_dir_if_exists(OUTPUT_DIR)  # keeps the previous run in <OUTPUT_DIR>.previous
 
     db_client = get_db_client()

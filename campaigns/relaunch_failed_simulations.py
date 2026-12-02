@@ -26,6 +26,7 @@ from campaigns.run_campaigns_via_ui import (
     resume_simulation,
     run_parallel,
 )
+from scripts.logs import setup_logging
 from scripts import obi_launch
 
 L = logging.getLogger("relaunch")
@@ -38,8 +39,7 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=8)
     args = parser.parse_args()
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    setup_logging(fmt="%(asctime)s %(name)s %(message)s")
     summary = Summary(args.root.resolve() / "summary.json")
     names = args.campaigns or list(summary.data)
     db_client = obi_launch.get_db_client()

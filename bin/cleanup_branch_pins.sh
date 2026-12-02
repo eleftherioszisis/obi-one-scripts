@@ -13,6 +13,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 delete=0
 if [ "${1:-}" = "--yes" ]; then delete=1; shift; fi
 wanted=("$@")
+require_obi_one_checkout
 if [ "$delete" = 1 ] && [ ${#wanted[@]} -eq 0 ]; then
   die "--yes needs the names of the branches to delete (run $0 to list them)"
 fi

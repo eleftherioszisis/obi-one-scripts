@@ -67,4 +67,10 @@ stop_pidfile() {
   rm -f "$pidfile"
 }
 
+# Fail with the fix when OBI_ONE_DIR is not a git checkout of obi-one.
+require_obi_one_checkout() {
+  git -C "$OBI_ONE_DIR" rev-parse --git-dir >/dev/null 2>&1 && [ -f "$OBI_ONE_DIR/app/application.py" ] \
+    || die "$OBI_ONE_DIR is not an obi-one checkout; set OBI_ONE_DIR to one (default: ../obi-one next to this repository)"
+}
+
 is_sha() { [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }

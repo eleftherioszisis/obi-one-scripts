@@ -8,16 +8,16 @@ final status, and exits 1 unless the job ends ``done``. With ``--no-wait`` it pr
 submission and exits; follow it later with ``bin/job.py follow <job_id>``.
 
 ``--expect`` checks what the service resolves *task_type* to, e.g. ``circuit_simulation`` ->
-``circuit_simulation_nest_machine``. The service is ``OBI_ONE_URL`` (default
-http://127.0.0.1:8101); the platform token is ``ACCESS_TOKEN``, ``ACCESS_TOKEN_FILE`` or, by default, obi_auth (see platform_token).
+``circuit_simulation_nest_machine``. The service is ``OBI_ONE_URL``, else the running branch (:8101) or
+local (:8100) service; the platform token is ``ACCESS_TOKEN``, ``ACCESS_TOKEN_FILE`` or, by default, obi_auth (see platform_token).
 """
 
 import argparse
 import json
-import logging
 import sys
 from pathlib import Path
 
+from scripts.logs import setup_logging
 from scripts import obi_launch
 from scripts.paths import OUT_DIR
 
@@ -30,8 +30,7 @@ def main() -> None:
     parser.add_argument("--no-wait", action="store_true", help="Submit and exit.")
     parser.add_argument("--log", type=Path, help="Where to save the job's logs.")
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    setup_logging(fmt="%(asctime)s %(name)s %(message)s")
 
     submitted = obi_launch.submit(args.task_type, args.config_id, expected_task_type=args.expect)
     if args.no_wait:

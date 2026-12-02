@@ -7,6 +7,7 @@ from obi_one.scientific.tasks.em_synapse_mapping.config import (
     EMSynapseMappingScanConfig,
 )
 
+from scripts.logs import setup_logging
 from scripts.paths import OUT_DIR
 from scripts.utils import RemoteTaskManager
 
@@ -41,7 +42,7 @@ def create_config(manager):
 
 
 if __name__ == "__main__":
-    logging.basicConfig(leve=logging.DEBUG)
+    setup_logging()
     manager = RemoteTaskManager(
         output_dir=OUTPUT_DIR,
         task_type=TaskType.em_synapse_mapping,
