@@ -12,7 +12,7 @@ For every launched simulation:
 
 Usage::
 
-    uv run --locked obi_one_scripts/campaigns/analyze_nest_campaign_results.py out/campaigns/1n \
+    uv run obi_one_scripts/campaigns/analyze_nest_campaign_results.py out/campaigns/1n \
         out/nest_campaign_branch/circuit_1n/circuit_config.json
 """
 

@@ -14,7 +14,7 @@ Failed or skipped launches can be retried with ``campaigns/relaunch_failed_simul
 
 Usage::
 
-    uv run --locked obi_one_scripts/campaigns/run_campaigns_via_ui.py --specs nest_campaigns --circuit-id <uuid> \
+    uv run obi_one_scripts/campaigns/run_campaigns_via_ui.py --specs nest_campaigns --circuit-id <uuid> \
         --staged-circuit out/.../circuit_config.json --tag 1n [--campaigns a b] [--generate-only]
 """
 

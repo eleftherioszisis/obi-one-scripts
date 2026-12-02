@@ -2,8 +2,7 @@
 
     make doctor            # or: python3 bin/doctor.py [--url http://127.0.0.1:8101]
 
-Checks the scripts' venv (installed by `make install`, matching uv.lock, and where obi-one comes
-from), the obi-one checkout a local service serves and its interpreter, the service and the commit
+Checks the scripts' venv (installed by `make install`, and where obi-one comes from), the obi-one checkout a local service serves and its interpreter, the service and the commit
 its jobs will run, the launch-system tunnel, the
 AWS session (needed only to restart the tunnel), the platform token (kind and minutes left) and
 the obi_auth token used for entitycore. Exits 1 if anything a launch needs is missing.
@@ -65,13 +64,6 @@ def check_scripts_env() -> None:
     if not python.exists():
         report("FAIL", "scripts venv", f"{python} missing; run `make install` in {REPO}")
         return
-    try:
-        locked = run(["uv", "lock", "--locked"], cwd=str(REPO), timeout=120)
-    except (FileNotFoundError, subprocess.TimeoutExpired) as error:
-        report("WARN", "scripts venv", f"cannot check uv.lock ({error})")
-    else:
-        if locked.returncode:
-            report("FAIL", "scripts venv", "uv.lock does not match pyproject.toml; run `make compile-deps`, then `make install`")
     probe = run(
         [str(python), "-c",
          "import json, obi_one, obi_one_scripts, importlib.metadata as m; "

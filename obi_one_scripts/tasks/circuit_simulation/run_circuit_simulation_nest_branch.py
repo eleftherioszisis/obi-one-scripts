@@ -20,9 +20,9 @@ bin/serve_branch.sh). obi-one calls need the platform token: ACCESS_TOKEN or ACC
 
 Usage::
 
-    uv run --locked obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nest_branch.py
-    uv run --locked obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nest_branch.py --simplified-circuit-id <uuid>
-    uv run --locked obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nest_branch.py --simulation-id <uuid>   # relaunch only
+    uv run obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nest_branch.py
+    uv run obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nest_branch.py --simplified-circuit-id <uuid>
+    uv run obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nest_branch.py --simulation-id <uuid>   # relaunch only
 """
 
 import argparse

@@ -22,9 +22,9 @@ SONATA-extension NEST export (openbraininstitute/sonata-simplify#27).
 
 Usage::
 
-    uv run --locked obi_one_scripts/tasks/circuit_simplification/run_circuit_simplification_nest_e2e.py
+    uv run obi_one_scripts/tasks/circuit_simplification/run_circuit_simplification_nest_e2e.py
     # Reuse an already simplified NEST circuit and only run the simulation stage:
-    uv run --locked obi_one_scripts/tasks/circuit_simplification/run_circuit_simplification_nest_e2e.py --simplified-circuit-id <uuid>
+    uv run obi_one_scripts/tasks/circuit_simplification/run_circuit_simplification_nest_e2e.py --simplified-circuit-id <uuid>
 """
 
 import argparse

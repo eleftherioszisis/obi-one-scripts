@@ -13,7 +13,7 @@ Full reference: `AGENTS.md` (layout, tokens, scripts, pitfalls). Follow these st
 make doctor
 ```
 
-It lists what is missing. If it reports a FAIL for the scripts' venv, run `make install`. Run every script with `uv run --locked <script>.py`. Fix each FAIL as below, then run it again with the token until it prints "Ready to launch.".
+It lists what is missing. If it reports a FAIL for the scripts' venv, run `make install`. Run every script with `uv run <script>.py`. Fix each FAIL as below, then run it again with the token until it prints "Ready to launch.".
 
 ## 2. Platform token
 
@@ -45,11 +45,11 @@ If it reports an expired AWS SSO session, ask the user to run `! aws sso login -
 
 ## 5. Launch
 
-- A single task: the matching script in `obi_one_scripts/tasks/<task>/`, e.g. `ACCESS_TOKEN_FILE=/tmp/obi_access_token uv run --locked obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nest_branch.py`.
+- A single task: the matching script in `obi_one_scripts/tasks/<task>/`, e.g. `ACCESS_TOKEN_FILE=/tmp/obi_access_token uv run obi_one_scripts/tasks/circuit_simulation/run_circuit_simulation_nest_branch.py`.
 - Simulation campaigns as the UI generates them: write or reuse a spec module in `obi_one_scripts/campaigns/` (`obi_one_scripts/campaigns/nest_campaigns.py` is the example), then
 
   ```bash
-  ACCESS_TOKEN_FILE=/tmp/obi_access_token uv run --locked obi_one_scripts/campaigns/run_campaigns_via_ui.py \
+  ACCESS_TOKEN_FILE=/tmp/obi_access_token uv run obi_one_scripts/campaigns/run_campaigns_via_ui.py \
     --specs nest_campaigns --circuit-id <uuid> --staged-circuit <circuit_config.json> --tag <name>
   ```
 

@@ -6,7 +6,7 @@ of successful simulations that are missing locally are downloaded again.
 
 Usage::
 
-    uv run --locked obi_one_scripts/campaigns/relaunch_failed_simulations.py out/campaigns/<tag> [--campaigns a b] [--workers 8]
+    uv run obi_one_scripts/campaigns/relaunch_failed_simulations.py out/campaigns/<tag> [--campaigns a b] [--workers 8]
 """
 
 import argparse
